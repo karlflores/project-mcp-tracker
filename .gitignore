@@ -1,0 +1,58 @@
+# ── Binaries ──────────────────────────────────────────────────────────────────
+bin/
+dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# ── Go toolchain ──────────────────────────────────────────────────────────────
+*.test
+*.out
+coverage.html
+coverage.txt
+
+# Go workspace file (local only)
+go.work
+go.work.sum
+
+# Dependency vendor directory (we use modules)
+vendor/
+
+# ── Environment & secrets ─────────────────────────────────────────────────────
+.env
+!.env.example
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+*~
+
+# ── macOS ─────────────────────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOpenWithAppResults
+__MACOSX/
+
+# ── Windows ───────────────────────────────────────────────────────────────────
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ── Linux ─────────────────────────────────────────────────────────────────────
+*~
+
+# ── Docker ────────────────────────────────────────────────────────────────────
+# Local volume mounts (if you ever bind-mount postgres data locally)
+.docker/
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+*.log
+
+# ── golangci-lint cache ───────────────────────────────────────────────────────
+.golangci-lint-cache/

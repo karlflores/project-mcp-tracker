@@ -1,0 +1,50 @@
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  enable:
+    - errcheck       # every returned error must be checked
+    - govet          # go vet checks
+    - staticcheck    # broad static analysis (SA*, S*, QF*)
+    - revive         # idiomatic Go style (replaces golint)
+    - goimports      # import ordering and formatting
+    - misspell       # catch common spelling mistakes in comments/strings
+    - noctx          # functions that accept http.Request should accept context
+    - bodyclose      # ensure http response bodies are closed
+    - exhaustive     # ensure switch statements over enums are exhaustive
+
+linters-settings:
+  revive:
+    rules:
+      - name: exported
+        severity: warning
+        disabled: false
+      - name: var-naming
+        severity: warning
+      - name: error-return
+        severity: error
+      - name: error-strings
+        severity: warning
+      - name: unused-parameter
+        severity: warning
+
+  goimports:
+    local-prefixes: github.com/karlf/project-mcp-tracker
+
+  exhaustive:
+    default-signifies-exhaustive: true
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+  exclude-rules:
+    # errcheck is noisy in tests — table-driven tests often ignore close errors
+    - path: _test\.go
+      linters:
+        - errcheck
+    # noctx false-positives in main.go startup code
+    - path: cmd/
+      linters:
+        - noctx
