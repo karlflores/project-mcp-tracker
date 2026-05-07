@@ -1,0 +1,98 @@
+package mcp
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"github.com/mark3labs/mcp-go/server"
+
+	"github.com/karlf/project-mcp-tracker/internal/service"
+	"github.com/karlf/project-mcp-tracker/mcp/tools"
+)
+
+// Services holds all service pointers needed by the MCP tool layer.
+type Services struct {
+	Project    *service.ProjectService
+	Goal       *service.GoalService
+	TechStack  *service.TechStackService
+	Decision   *service.DecisionService
+	Epic       *service.EpicService
+	Feature    *service.FeatureService
+	Task       *service.TaskService
+	UserStory  *service.UserStoryService
+	Backlog    *service.BacklogService
+	Document   *service.DocumentService
+	Roadmap    *service.RoadmapService
+	Export     *service.ExportService
+	Git        *service.GitService
+	Dependency *service.DependencyService
+	Gap        *service.GapService
+}
+
+// NewMCPServer initialises the MCP server, registers all tools, and returns it.
+func NewMCPServer(svcs *Services) *server.MCPServer {
+	s := server.NewMCPServer("project-mcp-tracker", "1.0.0")
+
+	ts := tools.Services{
+		Project:    svcs.Project,
+		Goal:       svcs.Goal,
+		TechStack:  svcs.TechStack,
+		Decision:   svcs.Decision,
+		Epic:       svcs.Epic,
+		Feature:    svcs.Feature,
+		Task:       svcs.Task,
+		UserStory:  svcs.UserStory,
+		Backlog:    svcs.Backlog,
+		Document:   svcs.Document,
+		Roadmap:    svcs.Roadmap,
+		Export:     svcs.Export,
+		Git:        svcs.Git,
+		Dependency: svcs.Dependency,
+		Gap:        svcs.Gap,
+	}
+
+	tools.RegisterProjectTools(s, ts)
+	tools.RegisterFeatureTools(s, ts)
+	tools.RegisterTaskTools(s, ts)
+	tools.RegisterUserStoryTools(s, ts)
+	tools.RegisterBacklogTools(s, ts)
+	tools.RegisterDocumentTools(s, ts)
+	tools.RegisterExportTools(s, ts)
+	tools.RegisterDependencyTools(s, ts)
+	tools.RegisterGapTools(s, ts)
+
+	return s
+}
+
+// StartMCPServer starts the MCP server using the transport configured by
+// MCP_TRANSPORT env var (stdio | sse). addr is used only for SSE transport.
+func StartMCPServer(ctx context.Context, mcpSrv *server.MCPServer, addr string) error {
+	transport := os.Getenv("MCP_TRANSPORT")
+	if transport == "" {
+		transport = "sse"
+	}
+
+	switch transport {
+	case "stdio":
+		return server.ServeStdio(mcpSrv)
+	default: // sse
+		sseSrv := server.NewSSEServer(mcpSrv)
+		errCh := make(chan error, 1)
+		go func() {
+			if err := sseSrv.Start(addr); err != nil {
+				errCh <- err
+			}
+			close(errCh)
+		}()
+		select {
+		case <-ctx.Done():
+			return sseSrv.Shutdown(context.Background())
+		case err := <-errCh:
+			if err != nil {
+				return fmt.Errorf("mcp/sse: %w", err)
+			}
+			return nil
+		}
+	}
+}

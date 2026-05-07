@@ -25,7 +25,7 @@ A locally-hosted (cloud-deployable) Go REST API that acts as a structured projec
 
 | Concern | Choice | Reason |
 |---|---|---|
-| Language | Go 1.23+ | Single binary, strong concurrency primitives, fast |
+| Language | Go 1.26+ | Single binary, strong concurrency primitives, fast |
 | HTTP router | `go-chi/chi v5` | Lightweight, idiomatic, middleware-friendly |
 | Database | PostgreSQL 16 | ACID, JSONB support, good Go ecosystem |
 | DB driver | `jackc/pgx/v5` | Fastest pg driver, native context/cancel support |
@@ -111,15 +111,26 @@ Feature  (type = "feature" | "phase")
   ├── created_at        timestamptz
   └── updated_at        timestamptz
 
+UserStory  (optional per-feature user stories; tasks can be linked against them for traceability)
+  ├── id                  uuid PK
+  ├── feature_id          uuid FK → features ON DELETE CASCADE
+  ├── title               text NOT NULL  (e.g. "As a user, I can reset my password")
+  ├── description         text           (extended context, markdown)
+  ├── acceptance_criteria text           (markdown checklist — testable done-conditions agents craft test cases against)
+  ├── order_index         int  NOT NULL
+  ├── created_at          timestamptz
+  └── updated_at          timestamptz
+
 Task
-  ├── id          uuid PK
-  ├── feature_id  uuid FK → features ON DELETE CASCADE
-  ├── name        text NOT NULL
-  ├── description text
-  ├── status      text CHECK (not_started | in_progress | completed | failed) DEFAULT 'not_started'
-  ├── order_index int  NOT NULL
-  ├── created_at  timestamptz
-  └── updated_at  timestamptz
+  ├── id             uuid PK
+  ├── feature_id     uuid FK → features ON DELETE CASCADE
+  ├── user_story_id  uuid FK → user_stories ON DELETE SET NULL (nullable — links task to a user story)
+  ├── name           text NOT NULL
+  ├── description    text
+  ├── status         text CHECK (not_started | in_progress | completed | failed) DEFAULT 'not_started'
+  ├── order_index    int  NOT NULL
+  ├── created_at     timestamptz
+  └── updated_at     timestamptz
 
 BacklogItem  (unplanned work that surfaces during development — bugs, ideas, follow-ups, tech debt)
   ├── id          uuid PK
@@ -560,143 +571,209 @@ The MCP server runs alongside (or instead of) the HTTP server and exposes these 
 ### Phase 0 — Scaffolding & Tooling
 > Establish the skeleton before any domain logic is written.
 
-- [ ] **0.1** — Initialise go module (`go mod init github.com/karlf/project-mcp-tracker`)
-- [ ] **0.2** — Create directory structure as per repository layout above
-- [ ] **0.3** — Write `Makefile` with targets: `build`, `test`, `test-integration`, `lint`, `migrate-up`, `migrate-down`, `docker-build`
-- [ ] **0.4** — Write `docker-compose.yml` (postgres + api services)
-- [ ] **0.5** — Write `Dockerfile` (multi-stage: build stage → minimal runtime image)
-- [ ] **0.6** — Add `.env.example` and `.gitignore`
-- [ ] **0.7** — Wire `golangci-lint` config (`.golangci.yml`) with `errcheck`, `govet`, `staticcheck`, `revive`
+- [x] **0.1** — Initialise go module (`go mod init github.com/karlf/project-mcp-tracker`)
+- [x] **0.2** — Create directory structure as per repository layout above
+- [x] **0.3** — Write `Makefile` with targets: `build`, `test`, `test-integration`, `lint`, `migrate-up`, `migrate-down`, `docker-build`
+- [x] **0.4** — Write `docker-compose.yml` (postgres + api services)
+- [x] **0.5** — Write `Dockerfile` (multi-stage: build stage → minimal runtime image)
+- [x] **0.6** — Add `.env.example` and `.gitignore`
+- [x] **0.7** — Wire `golangci-lint` config (`.golangci.yml`) with `errcheck`, `govet`, `staticcheck`, `revive`
 
 ### Phase 1 — Config & Database Connection
 > Boot sequence: load config, connect to DB, run migrations.
 
-- [ ] **1.1** — `internal/config/config.go`: define `Config` struct with env tags (`DB_URL`, `PORT`, `LOG_LEVEL`, `ENV`)
-- [ ] **1.2** — `cmd/api/main.go`: load config, initialise `pgx` pool, defer close
-- [ ] **1.3** — Embed `migrations/` directory with `//go:embed`
-- [ ] **1.4** — `cmd/migrate/main.go`: standalone binary that runs `migrate up` / `migrate down N`
-- [ ] **1.5** — `cmd/api/main.go`: call migrate on startup (dev) or gate behind flag (prod)
-- [ ] **1.6** — Write all SQL migration files (up + down) for all 9 tables (projects, goals, tech_stack, decisions, epics, features, tasks, backlog, documents); include indexes on all FK columns and on `(project_id, order_index)` for ordered tables; backlog gets indexes on `(project_id, status)` and `(project_id, priority)`
-- [ ] **1.7** — Write `internal/repository/postgres/db.go`: helper for `pgxpool.New` + ping
+- [x] **1.1** — `internal/config/config.go`: define `Config` struct with env tags (`DB_URL`, `PORT`, `LOG_LEVEL`, `ENV`)
+- [x] **1.2** — `cmd/api/main.go`: load config, initialise `pgx` pool, defer close
+- [x] **1.3** — Embed `migrations/` directory with `//go:embed`
+- [x] **1.4** — `cmd/migrate/main.go`: standalone binary that runs `migrate up` / `migrate down N`
+- [x] **1.5** — `cmd/api/main.go`: call migrate on startup (dev) or gate behind flag (prod)
+- [x] **1.6** — Write all SQL migration files (up + down) for all 9 tables (projects, goals, tech_stack, decisions, epics, features, tasks, backlog, documents); include indexes on all FK columns and on `(project_id, order_index)` for ordered tables; backlog gets indexes on `(project_id, status)` and `(project_id, priority)`
+- [x] **1.7** — Write `internal/repository/postgres/db.go`: helper for `pgxpool.New` + ping
 
 ### Phase 2 — Domain Types
 > Pure structs, no logic, no dependencies.
 
-- [ ] **2.1** — `internal/domain/project.go`: `Project` (add `Status`, `DefinitionOfDone`, `DefinitionOfReady`), `ProjectStatus` enum with `Valid()`, `CreateProjectInput`, `UpdateProjectInput`
-- [ ] **2.2** — `internal/domain/goal.go`: `ProjectGoal`, `CreateGoalInput`, `UpdateGoalInput`
-- [ ] **2.3** — `internal/domain/techstack.go`: `TechStackEntry`, `CreateTechStackInput`, `UpdateTechStackInput`
-- [ ] **2.4** — `internal/domain/decision.go`: `Decision`, `DecisionStatus` enum (`open | decided | deferred`) with `Valid()`, `CreateDecisionInput`, `ResolveDecisionInput`
-- [ ] **2.5** — `internal/domain/backlog.go`: `BacklogItem`, `BacklogType` enum (bug/feature/improvement/tech_debt/question), `BacklogStatus` enum, `Priority` enum, `CreateBacklogInput`, `UpdateBacklogInput`
-- [ ] **2.6** — `internal/domain/epic.go`: `Epic`, `CreateEpicInput`, `UpdateEpicInput`
-- [ ] **2.7** — `internal/domain/feature.go`: `FeatureType` and `Status` string enums with `Valid()`, `Feature`, `CreateFeatureInput`, `UpdateFeatureInput`
-- [ ] **2.8** — `internal/domain/task.go`: `Task`, `CreateTaskInput`, `UpdateTaskInput`
-- [ ] **2.9** — `internal/domain/document.go`: `DocumentType` enum, `Document`, `CreateDocumentInput`, `UpdateDocumentInput`
+- [x] **2.1** — `internal/domain/project.go`: `Project` (add `Status`, `DefinitionOfDone`, `DefinitionOfReady`), `ProjectStatus` enum with `Valid()`, `CreateProjectInput`, `UpdateProjectInput`
+- [x] **2.2** — `internal/domain/goal.go`: `ProjectGoal`, `CreateGoalInput`, `UpdateGoalInput`
+- [x] **2.3** — `internal/domain/techstack.go`: `TechStackEntry`, `CreateTechStackInput`, `UpdateTechStackInput`
+- [x] **2.4** — `internal/domain/decision.go`: `Decision`, `DecisionStatus` enum (`open | decided | deferred`) with `Valid()`, `CreateDecisionInput`, `ResolveDecisionInput`
+- [x] **2.5** — `internal/domain/backlog.go`: `BacklogItem`, `BacklogType` enum (bug/feature/improvement/tech_debt/question), `BacklogStatus` enum, `Priority` enum, `CreateBacklogInput`, `UpdateBacklogInput`
+- [x] **2.6** — `internal/domain/epic.go`: `Epic`, `CreateEpicInput`, `UpdateEpicInput`
+- [x] **2.7** — `internal/domain/feature.go`: `FeatureType` and `Status` string enums with `Valid()`, `Feature`, `CreateFeatureInput`, `UpdateFeatureInput`
+- [x] **2.8** — `internal/domain/task.go`: `Task`, `CreateTaskInput`, `UpdateTaskInput`
+- [x] **2.9** — `internal/domain/document.go`: `DocumentType` enum, `Document`, `CreateDocumentInput`, `UpdateDocumentInput`
 
 ### Phase 3 — Repository Interfaces & Postgres Implementations
 > Data access layer; fully unit-testable via interface mocking.
 
-- [ ] **3.1** — `internal/repository/interfaces.go`: define all 9 repository interfaces; orderable repos (`GoalRepository`, `TechStackRepository`, `EpicRepository`, `FeatureRepository`, `TaskRepository`) all expose `Move(ctx, id, targetIndex)` and `BulkReorder(ctx, parentID, orderedIDs []uuid.UUID)`
-- [ ] **3.2** — `internal/repository/postgres/project.go`: `ProjectRepository` (Create, GetByID, List, Update, Delete, UpdateStatus, UpdateWorkingBranch)
-- [ ] **3.3** — `internal/repository/postgres/goal.go`: `GoalRepository` (Create, GetByID, ListByProject, Update, Delete, MarkAchieved, Move, BulkReorder); Create shifts siblings; Delete closes gap
-- [ ] **3.4** — `internal/repository/postgres/techstack.go`: `TechStackRepository` (Create, GetByID, ListByProject, Update, Delete, Move, BulkReorder)
-- [ ] **3.5** — `internal/repository/postgres/decision.go`: `DecisionRepository` (Create, GetByID, ListByProject, Update, Delete, UpdateStatus); `ListByProject` accepts optional status filter
-- [ ] **3.5b** — `internal/repository/postgres/backlog.go`: `BacklogRepository` (Create, GetByID, ListByProject, Update, Delete, UpdateStatus); `ListByProject` accepts `status`, `type`, `priority` filters; no ordering (backlog is priority-sorted, not position-ordered)
-- [ ] **3.6** — `internal/repository/postgres/epic.go`: `EpicRepository` (Create, GetByID, ListByProject, Update, Delete, Move, BulkReorder)
-- [ ] **3.7** — `internal/repository/postgres/feature.go`: `FeatureRepository` with `UpdateStatus`, `UpdateBranch`, `UpdateCommit`, `Move`, `BulkReorder`
-- [ ] **3.8** — `internal/repository/postgres/task.go`: `TaskRepository` with `UpdateStatus`, `Move`, `BulkReorder`
-- [ ] **3.9** — `internal/repository/postgres/document.go`: `DocumentRepository` with `ListByProject` (type/tag filters), `Search(ctx, projectID, query)`
-- [ ] **3.10** — Integration tests for all repositories including ordering invariants (`//go:build integration`)
+- [x] **3.1** — `internal/repository/interfaces.go`: define all 9 repository interfaces; orderable repos (`GoalRepository`, `TechStackRepository`, `EpicRepository`, `FeatureRepository`, `TaskRepository`) all expose `Move(ctx, id, targetIndex)` and `BulkReorder(ctx, parentID, orderedIDs []uuid.UUID)`
+- [x] **3.2** — `internal/repository/postgres/project.go`: `ProjectRepository` (Create, GetByID, List, Update, Delete, UpdateStatus, UpdateWorkingBranch)
+- [x] **3.3** — `internal/repository/postgres/goal.go`: `GoalRepository` (Create, GetByID, ListByProject, Update, Delete, MarkAchieved, Move, BulkReorder); Create shifts siblings; Delete closes gap
+- [x] **3.4** — `internal/repository/postgres/techstack.go`: `TechStackRepository` (Create, GetByID, ListByProject, Update, Delete, Move, BulkReorder)
+- [x] **3.5** — `internal/repository/postgres/decision.go`: `DecisionRepository` (Create, GetByID, ListByProject, Update, Delete, UpdateStatus); `ListByProject` accepts optional status filter
+- [x] **3.5b** — `internal/repository/postgres/backlog.go`: `BacklogRepository` (Create, GetByID, ListByProject, Update, Delete, UpdateStatus); `ListByProject` accepts `status`, `type`, `priority` filters; no ordering (backlog is priority-sorted, not position-ordered)
+- [x] **3.6** — `internal/repository/postgres/epic.go`: `EpicRepository` (Create, GetByID, ListByProject, Update, Delete, Move, BulkReorder)
+- [x] **3.7** — `internal/repository/postgres/feature.go`: `FeatureRepository` with `UpdateStatus`, `UpdateBranch`, `UpdateCommit`, `Move`, `BulkReorder`
+- [x] **3.8** — `internal/repository/postgres/task.go`: `TaskRepository` with `UpdateStatus`, `Move`, `BulkReorder`
+- [x] **3.9** — `internal/repository/postgres/document.go`: `DocumentRepository` with `ListByProject` (type/tag filters), `Search(ctx, projectID, query)`
+- [x] **3.10** — Integration tests for all repositories including ordering invariants (`//go:build integration`)
 
 ### Phase 4 — Service Layer
 > Business logic; depends on repository interfaces only.
 
-- [ ] **4.1** — `internal/service/project.go`: `ProjectService`; derived fields (feature count, completion %); `SetWorkingBranch`, `GetWorkingBranch`, `UpdateStatus`
-- [ ] **4.2** — `internal/service/goal.go`: `GoalService`; enforce project membership; `MarkAchieved`; `Move` and `BulkReorder`
-- [ ] **4.3** — `internal/service/techstack.go`: `TechStackService`; enforce project membership; `Move` and `BulkReorder`
-- [ ] **4.4** — `internal/service/decision.go`: `DecisionService`; `Resolve(ctx, id, outcome, rationale)` transitions open → decided; `Defer` transitions open → deferred; `Reopen` transitions decided/deferred → open; enforce project membership
-- [ ] **4.4b** — `internal/service/backlog.go`: `BacklogService`; `Add` (captures item with optional link to a feature); `UpdateStatus`; `Promote(ctx, id)` creates a Feature from the backlog item, links them, and marks item resolved — returns new feature ID
-- [ ] **4.5** — `internal/service/epic.go`: `EpicService`; enforce project membership; `Move` validates 1..N range; `BulkReorder` validates all IDs belong to project
-- [ ] **4.6** — `internal/service/feature.go`: `FeatureService`; validate status transitions; enforce project/epic membership; `Move` and `BulkReorder` scoped to project
-- [ ] **4.7** — `internal/service/task.go`: `TaskService`; validate status transitions; `Move` and `BulkReorder` scoped to feature
-- [ ] **4.8** — `internal/service/document.go`: `DocumentService`; type/tag filtering, search delegation
-- [ ] **4.9** — `internal/service/roadmap.go`: `RoadmapService`; aggregate goals + epics → features with computed task counts and branch state into `RoadmapView`
-- [ ] **4.10** — `internal/service/export.go`: `ExportService`; markdown template includes goals, tech stack, decisions, epics, features, tasks, documents
-- [ ] **4.11** — `internal/service/git.go`: `GitService`; `LinkBranch` updates both feature and `project.working_branch`; `SetCommit`
-- [ ] **4.12** — Unit tests for all services using mock repositories (table-driven)
+- [x] **4.1** — `internal/service/project.go`: `ProjectService`; derived fields (feature count, completion %); `SetWorkingBranch`, `GetWorkingBranch`, `UpdateStatus`
+- [x] **4.2** — `internal/service/goal.go`: `GoalService`; enforce project membership; `MarkAchieved`; `Move` and `BulkReorder`
+- [x] **4.3** — `internal/service/techstack.go`: `TechStackService`; enforce project membership; `Move` and `BulkReorder`
+- [x] **4.4** — `internal/service/decision.go`: `DecisionService`; `Resolve(ctx, id, outcome, rationale)` transitions open → decided; `Defer` transitions open → deferred; `Reopen` transitions decided/deferred → open; enforce project membership
+- [x] **4.4b** — `internal/service/backlog.go`: `BacklogService`; `Add` (captures item with optional link to a feature); `UpdateStatus`; `Promote(ctx, id)` creates a Feature from the backlog item, links them, and marks item resolved — returns new feature ID
+- [x] **4.5** — `internal/service/epic.go`: `EpicService`; enforce project membership; `Move` validates 1..N range; `BulkReorder` validates all IDs belong to project
+- [x] **4.6** — `internal/service/feature.go`: `FeatureService`; validate status transitions; enforce project/epic membership; `Move` and `BulkReorder` scoped to project
+- [x] **4.7** — `internal/service/task.go`: `TaskService`; validate status transitions; `Move` and `BulkReorder` scoped to feature
+- [x] **4.8** — `internal/service/document.go`: `DocumentService`; type/tag filtering, search delegation
+- [x] **4.9** — `internal/service/roadmap.go`: `RoadmapService`; aggregate goals + epics → features with computed task counts and branch state into `RoadmapView`
+- [x] **4.10** — `internal/service/export.go`: `ExportService`; markdown template includes goals, tech stack, decisions, epics, features, tasks, documents
+- [x] **4.11** — `internal/service/git.go`: `GitService`; `LinkBranch` updates both feature and `project.working_branch`; `SetCommit`
+- [x] **4.12** — Unit tests for all services using mock repositories (table-driven)
 
 ### Phase 5 — HTTP API Layer
 > Chi router, handlers, middleware.
 
-- [ ] **5.1** — `internal/api/middleware/logging.go`: structured request/response logging (method, path, status, duration)
-- [ ] **5.2** — `internal/api/middleware/recover.go`: recover from panics, return 500
-- [ ] **5.3** — `internal/api/middleware/requestid.go`: inject `X-Request-ID` header
-- [ ] **5.4** — `internal/api/middleware/cors.go`: configurable CORS (origin from config)
-- [ ] **5.5** — `internal/api/router.go`: mount all sub-routers under `/api/v1`, attach middleware stack
-- [ ] **5.6** — `internal/api/handler/response.go`: shared `writeJSON`, `writeError`, `bindJSON` helpers
-- [ ] **5.7** — `internal/api/handler/project.go`: CRUD + `PATCH /status` + `PATCH /working-branch`
-- [ ] **5.8** — `internal/api/handler/goal.go`: CRUD + `PATCH /{id}/achieved` + `PATCH /{id}/reorder` + `PUT /order`
-- [ ] **5.9** — `internal/api/handler/techstack.go`: CRUD + `PATCH /{id}/reorder` + `PUT /order`
-- [ ] **5.10** — `internal/api/handler/decision.go`: CRUD + `PATCH /{id}/resolve` + `PATCH /{id}/defer` + `PATCH /{id}/reopen`; list accepts `?status=` filter
-- [ ] **5.11** — `internal/api/handler/epic.go`: CRUD + `PATCH /reorder` + `PUT /order`
-- [ ] **5.12** — `internal/api/handler/feature.go`: CRUD + status/branch/commit PATCH + `PATCH /reorder` + `PUT /order`
-- [ ] **5.13** — `internal/api/handler/task.go`: CRUD + status PATCH + `PATCH /reorder` + `PUT /order`
-- [ ] **5.13b** — `internal/api/handler/backlog.go`: CRUD + `PATCH /{id}/status` + `POST /{id}/promote`; list accepts `?status=`, `?type=`, `?priority=` filters
-- [ ] **5.14** — `internal/api/handler/document.go`: CRUD with `?type=` and `?tag=` query param filtering
-- [ ] **5.15** — `internal/api/handler/roadmap.go`: `GET /projects/{id}/roadmap`
-- [ ] **5.16** — `internal/api/handler/export.go`: `GET /projects/{id}/export`
-- [ ] **5.17** — Handler unit tests using `httptest` and mock services (table-driven)
+- [x] **5.1** — `internal/api/middleware/logging.go`: structured request/response logging (method, path, status, duration)
+- [x] **5.2** — `internal/api/middleware/recover.go`: recover from panics, return 500
+- [x] **5.3** — `internal/api/middleware/requestid.go`: inject `X-Request-ID` header
+- [x] **5.4** — `internal/api/middleware/cors.go`: configurable CORS (origin from config)
+- [x] **5.5** — `internal/api/router.go`: mount all sub-routers under `/api/v1`, attach middleware stack
+- [x] **5.6** — `internal/api/handler/response.go`: shared `writeJSON`, `writeError`, `bindJSON` helpers
+- [x] **5.7** — `internal/api/handler/project.go`: CRUD + `PATCH /status` + `PATCH /working-branch`
+- [x] **5.8** — `internal/api/handler/goal.go`: CRUD + `PATCH /{id}/achieved` + `PATCH /{id}/reorder` + `PUT /order`
+- [x] **5.9** — `internal/api/handler/techstack.go`: CRUD + `PATCH /{id}/reorder` + `PUT /order`
+- [x] **5.10** — `internal/api/handler/decision.go`: CRUD + `PATCH /{id}/resolve` + `PATCH /{id}/defer` + `PATCH /{id}/reopen`; list accepts `?status=` filter
+- [x] **5.11** — `internal/api/handler/epic.go`: CRUD + `PATCH /reorder` + `PUT /order`
+- [x] **5.12** — `internal/api/handler/feature.go`: CRUD + status/branch/commit PATCH + `PATCH /reorder` + `PUT /order`
+- [x] **5.13** — `internal/api/handler/task.go`: CRUD + status PATCH + `PATCH /reorder` + `PUT /order`
+- [x] **5.13b** — `internal/api/handler/backlog.go`: CRUD + `PATCH /{id}/status` + `POST /{id}/promote`; list accepts `?status=`, `?type=`, `?priority=` filters
+- [x] **5.14** — `internal/api/handler/document.go`: CRUD with `?type=` and `?tag=` query param filtering
+- [x] **5.15** — `internal/api/handler/roadmap.go`: `GET /projects/{id}/roadmap`
+- [x] **5.16** — `internal/api/handler/export.go`: `GET /projects/{id}/export`
+- [x] **5.17** — Handler unit tests using `httptest` and mock services (table-driven)
 
 ### Phase 6 — MCP Server
 > Exposes the service layer as MCP tools consumable by coding agents.
 
-- [ ] **6.1** — Add `mark3labs/mcp-go` dependency
-- [ ] **6.2** — `mcp/server.go`: initialise MCP server, register all tools, start server (stdio or SSE transport)
-- [ ] **6.3** — `mcp/tools/project.go`: `list_projects`, `get_project`, `get_roadmap`, `get_working_branch`, `set_working_branch`; `list_goals`, `mark_goal_achieved`; `list_tech_stack`; `list_decisions`, `resolve_decision`, `defer_decision`; `move_epic`, `reorder_epics` tools
-- [ ] **6.4** — `mcp/tools/feature.go`: `get_feature`, `list_features`, `update_feature_status`, `link_branch`, `set_commit`, `move_feature`, `reorder_features` tools
-- [ ] **6.5** — `mcp/tools/task.go`: `get_task`, `list_tasks`, `update_task_status`, `move_task`, `reorder_tasks` tools
-- [ ] **6.5b** — `mcp/tools/backlog.go` (or merged into task.go): `list_backlog`, `add_backlog_item`, `update_backlog_status`, `promote_backlog_to_feature` tools
-- [ ] **6.6** — `mcp/tools/document.go`: `list_documents`, `get_document`, `search_documents` tools
-- [ ] **6.7** — `mcp/tools/export.go`: `export_project` tool
-- [ ] **6.8** — Wire MCP server startup into `cmd/api/main.go` (run concurrently via goroutine with errgroup)
-- [ ] **6.9** — Unit tests for MCP tool handlers using mock services
+- [x] **6.1** — Add `mark3labs/mcp-go` dependency
+- [x] **6.2** — `mcp/server.go`: initialise MCP server, register all tools, start server (stdio or SSE transport)
+- [x] **6.3** — `mcp/tools/project.go`: `list_projects`, `get_project`, `get_roadmap`, `get_working_branch`, `set_working_branch`; `list_goals`, `mark_goal_achieved`; `list_tech_stack`; `list_decisions`, `resolve_decision`, `defer_decision`; `move_epic`, `reorder_epics` tools
+- [x] **6.4** — `mcp/tools/feature.go`: `get_feature`, `list_features`, `update_feature_status`, `link_branch`, `set_commit`, `move_feature`, `reorder_features` tools
+- [x] **6.5** — `mcp/tools/task.go`: `get_task`, `list_tasks`, `update_task_status`, `move_task`, `reorder_tasks` tools
+- [x] **6.5b** — `mcp/tools/backlog.go`: `list_backlog`, `add_backlog_item`, `update_backlog_status`, `promote_backlog_to_feature` tools
+- [x] **6.6** — `mcp/tools/document.go`: `list_documents`, `get_document`, `search_documents` tools
+- [x] **6.7** — `mcp/tools/export.go`: `export_project` tool
+- [x] **6.8** — Wire MCP server startup into `cmd/api/main.go` (run concurrently via goroutine with errgroup)
+- [x] **6.9** — Unit tests for MCP tool handlers using mock services (`mcp/tools/project_test.go`)
 
 ### Phase 7 — Export Service (Markdown)
 > Renders a project and all its contents to a `.md` document.
 
-- [ ] **7.1** — Design markdown template covering: project metadata, epics, features (with type badge, status, criteria, notes, branch info), tasks (with status checkboxes), documents by type
-- [ ] **7.2** — Implement `ExportService.ExportProject(ctx, projectID)` using `text/template`
-- [ ] **7.3** — `GET /api/v1/projects/{id}/export` streams markdown as `text/markdown` content type or returns as JSON string field
-- [ ] **7.4** — `export_project` MCP tool returns markdown string
-- [ ] **7.5** — Unit tests for template rendering
+- [x] **7.1** — Design markdown template covering: project metadata, epics, features (with type badge, status, criteria, notes, branch info), tasks (with status checkboxes), documents by type
+- [x] **7.2** — Implement `ExportService.ExportProject(ctx, projectID)` using strings.Builder (covers all sections)
+- [x] **7.3** — `GET /api/v1/projects/{id}/export` returns markdown as JSON string; handler in `project.go`
+- [x] **7.4** — `export_project` MCP tool returns markdown string
+- [x] **7.5** — Unit tests for template rendering (`internal/service/export_test.go`)
 
 ### Phase 8 — Docker & Deployment
 > Single image, minimal surface.
 
-- [ ] **8.1** — `Dockerfile`: multi-stage — `golang:1.23-alpine` build stage → `alpine:3.20` runtime stage; copy binary and migrations
-- [ ] **8.2** — `docker-compose.yml`: `postgres:16-alpine` + `api` service; env file, healthcheck on postgres, depends_on with condition
-- [ ] **8.3** — Health check endpoint `GET /health` returning `{"status":"ok","db":"ok"}`
-- [ ] **8.4** — Document `make docker-build`, `make docker-up`, `make docker-down` in `README.md`
-- [ ] **8.5** — Validate container starts clean and migrations run on first boot
+- [x] **8.1** — `Dockerfile`: multi-stage — `golang:1.26-alpine` build stage → `alpine:3.20` runtime stage; binary only (migrations embedded via go:embed); exposes 8080 + 8081
+- [x] **8.2** — `docker-compose.yml`: `postgres:16-alpine` + `api` service; healthcheck on postgres, depends_on with condition; MCP port 8081 exposed
+- [x] **8.3** — Health check endpoint `GET /health` returning `{"status":"ok","db":"ok"}`
+- [x] **8.4** — `README.md`: full setup guide, all make targets, API surface, MCP tools, architecture
+- [x] **8.5** — Validate container starts clean: `podman build` succeeds; `make docker-up` starts postgres + api with auto-migrate on boot
 
 ### Phase 9 — Review & Hardening
 > Before shipping.
 
-- [ ] **9.1** — Run `golangci-lint` and resolve all warnings
-- [ ] **9.2** — Audit all handler inputs for validation coverage (required fields, enum values, UUID format)
-- [ ] **9.3** — Verify all DB queries use parameterised inputs (no string concatenation)
-- [ ] **9.4** — Confirm `pgxpool` is used everywhere (not single connections) for concurrency safety
-- [ ] **9.5** — Review context propagation — every DB call should respect `ctx.Done()`
-- [ ] **9.6** — Add `LIMIT` clauses to all list queries and accept `?limit=&offset=` query params
-- [ ] **9.7** — Write a smoke test script (`scripts/smoke_test.sh`) that exercises the full API surface
+- [x] **9.1** — Run `golangci-lint` and resolve all warnings
+- [x] **9.2** — Audit all handler inputs for validation coverage (required fields, enum values, UUID format)
+- [x] **9.3** — Verify all DB queries use parameterised inputs (no string concatenation)
+- [x] **9.4** — Confirm `pgxpool` is used everywhere (not single connections) for concurrency safety
+- [x] **9.5** — Review context propagation — every DB call should respect `ctx.Done()`
+- [x] **9.6** — Add `LIMIT` clauses to all list queries and accept `?limit=&offset=` query params
+- [x] **9.7** — Write a smoke test script (`scripts/smoke_test.sh`) that exercises the full API surface
+- [x] **9.8** — Add OpenAPI 3.0 spec with Swagger UI served at `/docs/` on startup
+
+---
+
+### Phase 10 — Dependency Graph
+
+Explicit, typed dependency links between features and between tasks. A graph service builds an in-memory directed graph from those links and exposes: topological ordering (implementation sequence), independent-set partitioning (parallel-safe agent assignment), and per-feature complexity signals (bottleneck detection, decomposition hints).
+
+**Design decisions:**
+- Two join tables: `feature_dependencies(from, to, kind)` and `task_dependencies(from, to, kind)`. `kind` is `"blocks"` or `"relates_to"`.
+- Graph algorithms run in-memory in Go (hand-rolled Kahn's BFS + DFS cycle detection + greedy graph colouring). No external graph DB — project scale is hundreds of nodes.
+- **Auto-linking is agent-driven**: agents call the dependency API after completing work, or before starting work when reading a task, to establish links. The backend stores and queries explicit edges only; inference stays in the agent layer.
+- Frontend visualisation is a natural next step — the `GET /projects/{id}/graph` endpoint returns a node/edge adjacency list ready for D3/Cytoscape rendering.
+
+**Tasks:**
+- [x] **10.1** — Migrations: `feature_dependencies` and `task_dependencies` tables
+- [x] **10.2** — Domain types: `FeatureDependency`, `TaskDependency`, `FeatureGraph`, `TopologicalOrder`, `IndependentSet`, `ComplexityReport`
+- [x] **10.3** — Repository interfaces: `FeatureDependencyRepository`, `TaskDependencyRepository`
+- [x] **10.4** — Postgres implementations for both repos
+- [x] **10.5** — `DependencyService`: CRUD + `GetProjectGraph`, `GetTopologicalOrder`, `GetIndependentSets`, `GetComplexityReport`
+- [x] **10.6** — Graph algorithms unit tests (9 tests covering linear/diamond/cycle/no-edge cases)
+- [x] **10.7** — HTTP handler: feature dep routes (list/add/remove + complexity), task dep routes (list/add/remove), project graph routes (graph/order/independent-sets)
+- [x] **10.8** — MCP tools: 11 tools covering all graph operations
+- [x] **10.9** — Wire up repos, service, handler in `main.go` and `router.go`
+- [x] **10.10** — Add dependency graph routes and schemas to OpenAPI spec
+- [x] **10.11** — Add smoke test coverage for dependency graph endpoints
+- [x] **10.12** — Connected-component grouping → flags clusters that span epic boundaries with actionable suggestions
+- [ ] **10.13** — (Future) Scope-field on features (`["auth","db","api"]`) for implicit coupling detection beyond explicit dep edges
+
+---
+
+### Phase 11 — Feature Readiness & Gap Tracking
+
+**Feature readiness** answers the agent's question "can I start this now?" — it checks whether all features that block a given feature are already completed, and returns a structured list of incomplete blockers. This is the key primitive for safe subagent dispatch.
+
+**Gap tracking** gives agents and users a first-class place to record identified shortcomings, unknowns, or risks during project scoping or implementation. Gaps are project-scoped, typed by kind and priority, carry a lifecycle (open → acknowledged → resolved / wont_fix), and can be linked to any work item (feature, task, user story, epic).
+
+**Design decisions:**
+- Readiness is status-aware: a blocker is only considered cleared when its status is `"completed"`. `"in_progress"` or `"failed"` features still block.
+- Gaps are agent-first: the `source` field distinguishes agent-identified gaps from user-reported ones and those derived from graph analysis.
+- Gaps link optionally via nullable FKs with `ON DELETE SET NULL` so deleting a feature/task never silently removes the gap record — the gap stays open and unlinked for triage.
+- No order_index on gaps — they are sorted by priority (desc) then created_at (desc).
+
+**Identified gaps in the system (tracked here for prioritisation):**
+
+| # | Gap | Kind | Priority | Status |
+|---|-----|------|----------|--------|
+| G1 | No "can I start this?" endpoint — agents must load full graph and reason | dependency | high | resolved (Phase 11) |
+| G2 | Dependency graph ignores feature status — completed blockers still appear as blockers | dependency | high | resolved (Phase 11) |
+| G3 | No conflict-detection endpoint for inserting a new feature (would it create cycles or block critical paths?) | scope | medium | open |
+| G4 | Scope-field missing on features — implicit coupling (same module/table) is invisible to the graph | technical | medium | open (10.13) |
+
+**Tasks:**
+- [x] **11.1** — `GetFeatureReadiness` service method: lists incomplete blockers, returns `ready` bool
+- [x] **11.2** — `GET /features/{id}/ready` endpoint + `get_feature_readiness` MCP tool
+- [x] **11.3** — Feature readiness schemas added to OpenAPI spec
+- [x] **11.4** — Migration: `gaps` table with kind/status/priority/source + optional FK links to feature/task/user_story/epic
+- [x] **11.5** — Domain types: `Gap`, `GapKind`, `GapStatus`, `GapPriority`, `GapFilter`, `CreateGapInput`, `UpdateGapInput`
+- [x] **11.6** — `GapRepository` interface + Postgres implementation (dynamic filter query, priority-desc ordering)
+- [x] **11.7** — `GapService` with Create, GetByID, ListByProject, Update, Delete, Acknowledge, Resolve
+- [x] **11.8** — HTTP handler: nested `POST/GET /projects/{id}/gaps`, standalone `GET/PUT/DELETE/PATCH /gaps/{id}`
+- [x] **11.9** — MCP tools: `create_gap`, `list_gaps`, `get_gap`, `update_gap`, `delete_gap`, `acknowledge_gap`, `resolve_gap`
+- [x] **11.10** — OpenAPI schemas and paths for gaps
+- [x] **11.11** — Smoke test coverage for feature readiness and gap lifecycle
+- [ ] **11.12** — (Future) `POST /projects/{id}/graph/conflict-check` — given a proposed new feature + dep edges, detect whether it would create cycles or block critical-path features (addresses G3)
+- [ ] **11.13** — (Future) `scope` array field on features for implicit coupling detection (addresses G4)
 
 ---
 
 ## Open Decisions (to confirm before Phase 0)
 
-1. **MCP transport**: stdio (one agent at a time, simple) vs SSE (multiple concurrent agents). Recommendation: **SSE** from the start since multi-user is a goal, but make transport configurable via env var.
+1. ~~**MCP transport**~~: **Resolved — SSE default, configurable via `MCP_TRANSPORT=stdio|sse`.** SSE is the default because it works in containers and supports multiple concurrent agents. Switch to `stdio` for local Claude Desktop use.
 2. **Authentication**: For local use, no auth initially. For cloud deployment, a simple API-key header middleware should be added in Phase 9 or as Phase 10. Worth scaffolding the middleware slot now even if it's a passthrough.
-3. **Git operations**: ~~Decided~~ — **metadata only** for v1. The agent creates branches and commits; the tracker stores `branch_name`, `base_branch`, `commit_hash`, and `project.working_branch`. Real `git` shell-out is a future phase.
-4. **Order of MCP vs HTTP**: Both share the same service layer. Recommend starting HTTP server in one goroutine and MCP server in another within the same process, managed by `golang.org/x/sync/errgroup`.
+3. ~~**Git operations**~~: **Resolved — metadata only** for v1. The agent creates branches and commits; the tracker stores `branch_name`, `base_branch`, `commit_hash`, and `project.working_branch`. Real `git` shell-out is a future phase.
+4. ~~**Order of MCP vs HTTP**~~: **Resolved — both start concurrently** in separate `errgroup` goroutines within the same process. HTTP on `:8080`, MCP on `:8081`. The service layer is fully initialized before either server starts, so order is irrelevant.
 
 ---
 

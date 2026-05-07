@@ -56,3 +56,7 @@ $RECYCLE.BIN/
 
 # ── golangci-lint cache ───────────────────────────────────────────────────────
 .golangci-lint-cache/
+
+.claude/
+
+*.txt

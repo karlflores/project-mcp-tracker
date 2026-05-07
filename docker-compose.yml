@@ -1,7 +1,7 @@
 services:
 
   postgres:
-    image: postgres:16-alpine
+    image: docker.io/library/postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB:       mcp_tracker
@@ -26,11 +26,14 @@ services:
         condition: service_healthy
     ports:
       - "8080:8080"
+      - "8081:8081"
     environment:
       DB_URL:                 postgres://mcp_tracker:secret@postgres:5432/mcp_tracker?sslmode=disable
       PORT:                   8080
+      MCP_PORT:               8081
       LOG_LEVEL:              info
       ENV:                    development
+      AUTO_MIGRATE:           "true"
       MCP_TRANSPORT:          sse
       CORS_ALLOWED_ORIGINS:   "*"
 

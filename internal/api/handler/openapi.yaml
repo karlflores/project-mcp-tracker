@@ -1,0 +1,2588 @@
+openapi: "3.0.3"
+info:
+  title: Project MCP Tracker API
+  description: |
+    REST API for structured project planning. All responses are wrapped in an envelope:
+
+    **Success:** `{ "data": <payload>, "error": null }`
+
+    **Error:** `{ "data": null, "error": { "code": "...", "message": "..." } }`
+  version: "1.0.0"
+
+servers:
+  - url: /api/v1
+    description: API v1
+
+tags:
+  - name: Projects
+  - name: Goals
+  - name: Tech Stack
+  - name: Decisions
+  - name: User Stories
+  - name: Epics
+  - name: Features
+  - name: Tasks
+  - name: Backlog
+  - name: Documents
+  - name: Dependencies
+  - name: Gaps
+
+# ---------------------------------------------------------------------------
+# Reusable components
+# ---------------------------------------------------------------------------
+components:
+  parameters:
+    projectId:
+      name: projectId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    featureId:
+      name: featureId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    limit:
+      name: limit
+      in: query
+      schema: { type: integer, default: 200, maximum: 1000 }
+      description: Maximum records to return (max 1000)
+    offset:
+      name: offset
+      in: query
+      schema: { type: integer, default: 0 }
+      description: Number of records to skip
+
+  responses:
+    NoContent:
+      description: Deleted successfully
+    BadRequest:
+      description: Validation error or malformed request
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    InternalError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+  schemas:
+    # Envelope wrappers
+    ErrorEnvelope:
+      type: object
+      properties:
+        data: { nullable: true, example: null }
+        error:
+          type: object
+          properties:
+            code: { type: string, example: "NOT_FOUND" }
+            message: { type: string, example: "resource not found" }
+
+    # ---- Project ----
+    ProjectStatus:
+      type: string
+      enum: [planning, active, on_hold, completed, archived]
+
+    Project:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        status: { $ref: "#/components/schemas/ProjectStatus" }
+        default_branch: { type: string }
+        working_branch: { type: string, nullable: true }
+        definition_of_done: { type: string }
+        definition_of_ready: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateProjectInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        status: { $ref: "#/components/schemas/ProjectStatus" }
+        default_branch: { type: string }
+        definition_of_done: { type: string }
+        definition_of_ready: { type: string }
+
+    UpdateProjectInput:
+      type: object
+      required: [name, status, default_branch]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        status: { $ref: "#/components/schemas/ProjectStatus" }
+        default_branch: { type: string }
+        definition_of_done: { type: string }
+        definition_of_ready: { type: string }
+
+    # ---- Goal ----
+    ProjectGoal:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        description: { type: string }
+        achieved: { type: boolean }
+        order_index: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateGoalInput:
+      type: object
+      required: [description]
+      properties:
+        description: { type: string }
+        order_index: { type: integer, nullable: true }
+
+    UpdateGoalInput:
+      type: object
+      required: [description]
+      properties:
+        description: { type: string }
+
+    # ---- Tech Stack ----
+    TechStackEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        concern: { type: string }
+        choice: { type: string }
+        rationale: { type: string }
+        order_index: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateTechStackInput:
+      type: object
+      required: [concern, choice]
+      properties:
+        concern: { type: string }
+        choice: { type: string }
+        rationale: { type: string }
+        order_index: { type: integer, nullable: true }
+
+    UpdateTechStackInput:
+      type: object
+      required: [concern, choice]
+      properties:
+        concern: { type: string }
+        choice: { type: string }
+        rationale: { type: string }
+
+    # ---- Decision ----
+    DecisionStatus:
+      type: string
+      enum: [open, decided, deferred]
+
+    Decision:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        status: { $ref: "#/components/schemas/DecisionStatus" }
+        outcome: { type: string, nullable: true }
+        rationale: { type: string, nullable: true }
+        order_index: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateDecisionInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        description: { type: string }
+
+    UpdateDecisionInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        description: { type: string }
+
+    ResolveDecisionInput:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string }
+        rationale: { type: string }
+
+    # ---- Epic ----
+    Epic:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        order_index: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateEpicInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        order_index: { type: integer, nullable: true }
+
+    UpdateEpicInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        description: { type: string }
+
+    # ---- Feature ----
+    FeatureType:
+      type: string
+      enum: [feature, phase]
+
+    FeatureStatus:
+      type: string
+      enum: [not_started, in_progress, completed, failed]
+
+    Feature:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        epic_id: { type: string, format: uuid, nullable: true }
+        type: { $ref: "#/components/schemas/FeatureType" }
+        name: { type: string }
+        description: { type: string }
+        status: { $ref: "#/components/schemas/FeatureStatus" }
+        success_criteria: { type: string }
+        testing_criteria: { type: string }
+        notes: { type: string }
+        order_index: { type: integer }
+        branch_name: { type: string, nullable: true }
+        base_branch: { type: string, nullable: true }
+        commit_hash: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateFeatureInput:
+      type: object
+      required: [type, name]
+      properties:
+        epic_id: { type: string, format: uuid, nullable: true }
+        type: { $ref: "#/components/schemas/FeatureType" }
+        name: { type: string }
+        description: { type: string }
+        success_criteria: { type: string }
+        testing_criteria: { type: string }
+        notes: { type: string }
+        order_index: { type: integer, nullable: true }
+
+    UpdateFeatureInput:
+      type: object
+      required: [type, name]
+      properties:
+        epic_id: { type: string, format: uuid, nullable: true }
+        type: { $ref: "#/components/schemas/FeatureType" }
+        name: { type: string }
+        description: { type: string }
+        success_criteria: { type: string }
+        testing_criteria: { type: string }
+        notes: { type: string }
+
+    # ---- User Story ----
+    UserStory:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        feature_id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        acceptance_criteria: { type: string, description: Markdown checklist of testable done-conditions }
+        order_index: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateUserStoryInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        acceptance_criteria: { type: string }
+        order_index: { type: integer, nullable: true }
+
+    UpdateUserStoryInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        acceptance_criteria: { type: string }
+
+    # ---- Task ----
+    TaskStatus:
+      type: string
+      enum: [not_started, in_progress, completed, failed]
+
+    Task:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        feature_id: { type: string, format: uuid }
+        user_story_id: { type: string, format: uuid, nullable: true, description: Optional link to a user story }
+        name: { type: string }
+        description: { type: string }
+        status: { $ref: "#/components/schemas/TaskStatus" }
+        order_index: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateTaskInput:
+      type: object
+      required: [name]
+      properties:
+        user_story_id: { type: string, format: uuid, nullable: true }
+        name: { type: string }
+        description: { type: string }
+        order_index: { type: integer, nullable: true }
+
+    UpdateTaskInput:
+      type: object
+      required: [name]
+      properties:
+        user_story_id: { type: string, format: uuid, nullable: true }
+        name: { type: string }
+        description: { type: string }
+
+    # ---- Backlog ----
+    BacklogType:
+      type: string
+      enum: [bug, feature, improvement, tech_debt, question]
+
+    BacklogStatus:
+      type: string
+      enum: [open, in_progress, resolved, wont_fix]
+
+    Priority:
+      type: string
+      enum: [low, medium, high, critical]
+
+    BacklogItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        type: { $ref: "#/components/schemas/BacklogType" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        status: { $ref: "#/components/schemas/BacklogStatus" }
+        source: { type: string, nullable: true }
+        feature_id: { type: string, format: uuid, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateBacklogInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        type: { $ref: "#/components/schemas/BacklogType" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        source: { type: string }
+        feature_id: { type: string, format: uuid, nullable: true }
+
+    UpdateBacklogInput:
+      type: object
+      required: [title, type, priority]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        type: { $ref: "#/components/schemas/BacklogType" }
+        priority: { $ref: "#/components/schemas/Priority" }
+        source: { type: string }
+        feature_id: { type: string, format: uuid, nullable: true }
+
+    # ---- Document ----
+    DocumentType:
+      type: string
+      enum: [coding_style, architecture, paradigm, pattern, general]
+
+    Document:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/DocumentType" }
+        title: { type: string }
+        content: { type: string, description: Markdown content }
+        tags: { type: array, items: { type: string } }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateDocumentInput:
+      type: object
+      required: [type, title]
+      properties:
+        type: { $ref: "#/components/schemas/DocumentType" }
+        title: { type: string }
+        content: { type: string }
+        tags: { type: array, items: { type: string } }
+
+    UpdateDocumentInput:
+      type: object
+      required: [type, title]
+      properties:
+        type: { $ref: "#/components/schemas/DocumentType" }
+        title: { type: string }
+        content: { type: string }
+        tags: { type: array, items: { type: string } }
+
+    # ---- Ordering ----
+    BulkOrderInput:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items: { type: string, format: uuid }
+          description: UUIDs in desired order
+
+    ReorderInput:
+      type: object
+      required: [order_index]
+      properties:
+        order_index: { type: integer, description: "1-based target position" }
+
+    # ---- Roadmap ----
+    RoadmapTaskSummary:
+      type: object
+      properties:
+        total: { type: integer }
+        completed: { type: integer }
+
+    RoadmapFeature:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        type: { $ref: "#/components/schemas/FeatureType" }
+        status: { $ref: "#/components/schemas/FeatureStatus" }
+        tasks: { $ref: "#/components/schemas/RoadmapTaskSummary" }
+
+    RoadmapEpic:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        order_index: { type: integer }
+        features: { type: array, items: { $ref: "#/components/schemas/RoadmapFeature" } }
+
+    RoadmapView:
+      type: object
+      properties:
+        project_id: { type: string, format: uuid }
+        project_name: { type: string }
+        epics: { type: array, items: { $ref: "#/components/schemas/RoadmapEpic" } }
+
+    # ---- Dependency graph ----
+    DependencyKind:
+      type: string
+      enum: [blocks, relates_to]
+
+    FeatureDependency:
+      type: object
+      properties:
+        from_feature_id: { type: string, format: uuid }
+        to_feature_id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/DependencyKind" }
+        created_at: { type: string, format: date-time }
+
+    TaskDependency:
+      type: object
+      properties:
+        from_task_id: { type: string, format: uuid }
+        to_task_id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/DependencyKind" }
+        created_at: { type: string, format: date-time }
+
+    AddFeatureDependencyInput:
+      type: object
+      required: [to_feature_id]
+      properties:
+        to_feature_id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/DependencyKind" }
+
+    AddTaskDependencyInput:
+      type: object
+      required: [to_task_id]
+      properties:
+        to_task_id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/DependencyKind" }
+
+    FeatureNode:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string }
+        epic_id: { type: string, format: uuid, nullable: true }
+
+    GraphEdge:
+      type: object
+      properties:
+        from: { type: string, format: uuid }
+        to: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/DependencyKind" }
+
+    FeatureGraph:
+      type: object
+      properties:
+        nodes: { type: array, items: { $ref: "#/components/schemas/FeatureNode" } }
+        edges: { type: array, items: { $ref: "#/components/schemas/GraphEdge" } }
+
+    TopologicalGroup:
+      type: object
+      properties:
+        position: { type: integer, description: "0 = can start immediately" }
+        features: { type: array, items: { type: string, format: uuid } }
+
+    TopologicalOrder:
+      type: object
+      properties:
+        groups: { type: array, items: { $ref: "#/components/schemas/TopologicalGroup" } }
+        has_cycle: { type: boolean }
+        cycle: { type: array, items: { type: string, format: uuid }, nullable: true }
+
+    IndependentSet:
+      type: object
+      properties:
+        set_index: { type: integer }
+        features: { type: array, items: { type: string, format: uuid } }
+
+    ConnectedComponent:
+      type: object
+      properties:
+        component_index: { type: integer }
+        features: { type: array, items: { type: string, format: uuid } }
+        spans_epics: { type: boolean }
+        epic_ids: { type: array, items: { type: string, format: uuid } }
+        suggestion: { type: string }
+
+    ComplexityReport:
+      type: object
+      properties:
+        feature_id: { type: string, format: uuid }
+        in_degree: { type: integer, description: "Number of features that depend on this one" }
+        out_degree: { type: integer, description: "Number of features this one depends on" }
+        dependents: { type: array, items: { type: string, format: uuid } }
+        depends_on: { type: array, items: { type: string, format: uuid } }
+        is_critical: { type: boolean }
+        is_complex: { type: boolean }
+        suggestions: { type: array, items: { type: string } }
+
+    BlockingFeature:
+      type: object
+      properties:
+        feature_id: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string }
+        is_complete: { type: boolean }
+
+    FeatureReadiness:
+      type: object
+      properties:
+        feature_id: { type: string, format: uuid }
+        ready: { type: boolean }
+        blocked_by:
+          type: array
+          items: { $ref: "#/components/schemas/BlockingFeature" }
+        total_blockers: { type: integer }
+        completed_blockers: { type: integer }
+
+    # ---- Gap ----
+    GapKind:
+      type: string
+      enum: [technical, process, scope, dependency, performance, security, unknown]
+
+    GapStatus:
+      type: string
+      enum: [open, acknowledged, resolved, wont_fix]
+
+    GapPriority:
+      type: string
+      enum: [low, medium, high, critical]
+
+    Gap:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        kind: { $ref: "#/components/schemas/GapKind" }
+        status: { $ref: "#/components/schemas/GapStatus" }
+        priority: { $ref: "#/components/schemas/GapPriority" }
+        source: { type: string }
+        feature_id: { type: string, format: uuid, nullable: true }
+        task_id: { type: string, format: uuid, nullable: true }
+        user_story_id: { type: string, format: uuid, nullable: true }
+        epic_id: { type: string, format: uuid, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateGapInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        kind: { $ref: "#/components/schemas/GapKind" }
+        priority: { $ref: "#/components/schemas/GapPriority" }
+        source: { type: string }
+        feature_id: { type: string, format: uuid, nullable: true }
+        task_id: { type: string, format: uuid, nullable: true }
+        user_story_id: { type: string, format: uuid, nullable: true }
+        epic_id: { type: string, format: uuid, nullable: true }
+
+    UpdateGapInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        kind: { $ref: "#/components/schemas/GapKind" }
+        priority: { $ref: "#/components/schemas/GapPriority" }
+        status: { $ref: "#/components/schemas/GapStatus" }
+        feature_id: { type: string, format: uuid, nullable: true }
+        task_id: { type: string, format: uuid, nullable: true }
+        user_story_id: { type: string, format: uuid, nullable: true }
+        epic_id: { type: string, format: uuid, nullable: true }
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+paths:
+
+  # ========== Projects ==========
+
+  /projects:
+    post:
+      tags: [Projects]
+      summary: Create a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateProjectInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Project" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    get:
+      tags: [Projects]
+      summary: List projects
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/ProjectStatus" }
+        - { $ref: "#/components/parameters/limit" }
+        - { $ref: "#/components/parameters/offset" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Project" } }
+                  error: { nullable: true, example: null }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      tags: [Projects]
+      summary: Get a project
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Project" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    put:
+      tags: [Projects]
+      summary: Replace a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateProjectInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Project" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    delete:
+      tags: [Projects]
+      summary: Delete a project
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{id}/status:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Projects]
+      summary: Update project status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/ProjectStatus" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Project" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{id}/working-branch:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Projects]
+      summary: Set the working branch (pass null to clear)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                branch_name: { type: string, nullable: true }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Project" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{id}/roadmap:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      tags: [Projects]
+      summary: Get the project roadmap (epics → features → task counts)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/RoadmapView" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{id}/export:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      tags: [Projects]
+      summary: Export the full project as a Markdown document
+      responses:
+        "200":
+          description: OK – Markdown string in data field
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: string }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ========== Goals ==========
+
+  /projects/{projectId}/goals:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    post:
+      tags: [Goals]
+      summary: Create a goal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateGoalInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/ProjectGoal" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    get:
+      tags: [Goals]
+      summary: List all goals for a project
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/ProjectGoal" } }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{projectId}/goals/order:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    put:
+      tags: [Goals]
+      summary: Bulk-reorder goals
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BulkOrderInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { status: { type: string, example: ok } } }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /goals/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      tags: [Goals]
+      summary: Get a goal
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/ProjectGoal" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    put:
+      tags: [Goals]
+      summary: Update a goal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateGoalInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/ProjectGoal" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    delete:
+      tags: [Goals]
+      summary: Delete a goal
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /goals/{id}/achieved:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Goals]
+      summary: Mark a goal as achieved or not
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [achieved]
+              properties:
+                achieved: { type: boolean }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/ProjectGoal" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /goals/{id}/reorder:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Goals]
+      summary: Move a goal to a target position
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReorderInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object, properties: { status: { type: string } } }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ========== Tech Stack ==========
+
+  /projects/{projectId}/techstack:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    post:
+      tags: [Tech Stack]
+      summary: Add a tech stack entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTechStackInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/TechStackEntry" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    get:
+      tags: [Tech Stack]
+      summary: List tech stack entries for a project
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/TechStackEntry" } }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{projectId}/techstack/order:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    put:
+      tags: [Tech Stack]
+      summary: Bulk-reorder tech stack entries
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BulkOrderInput" }
+      responses:
+        "200":
+          description: OK
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /techstack/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      tags: [Tech Stack]
+      summary: Get a tech stack entry
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/TechStackEntry" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    put:
+      tags: [Tech Stack]
+      summary: Update a tech stack entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateTechStackInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/TechStackEntry" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    delete:
+      tags: [Tech Stack]
+      summary: Delete a tech stack entry
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /techstack/{id}/reorder:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Tech Stack]
+      summary: Move a tech stack entry to a target position
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReorderInput" }
+      responses:
+        "200":
+          description: OK
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ========== Decisions ==========
+
+  /projects/{projectId}/decisions:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    post:
+      tags: [Decisions]
+      summary: Create a decision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateDecisionInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Decision" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    get:
+      tags: [Decisions]
+      summary: List decisions for a project
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/DecisionStatus" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Decision" } }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /decisions/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      tags: [Decisions]
+      summary: Get a decision
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Decision" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    put:
+      tags: [Decisions]
+      summary: Update a decision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateDecisionInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Decision" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    delete:
+      tags: [Decisions]
+      summary: Delete a decision
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /decisions/{id}/resolve:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Decisions]
+      summary: Record the outcome for an open decision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResolveDecisionInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Decision" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /decisions/{id}/defer:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Decisions]
+      summary: Mark a decision as deferred
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Decision" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /decisions/{id}/reopen:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Decisions]
+      summary: Reopen a decided or deferred decision
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Decision" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ========== Epics ==========
+
+  /projects/{projectId}/epics:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    post:
+      tags: [Epics]
+      summary: Create an epic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateEpicInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Epic" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    get:
+      tags: [Epics]
+      summary: List epics for a project (ordered by order_index)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Epic" } }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{projectId}/epics/order:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    put:
+      tags: [Epics]
+      summary: Bulk-reorder epics
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BulkOrderInput" }
+      responses:
+        "200":
+          description: OK
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /epics/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      tags: [Epics]
+      summary: Get an epic
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Epic" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    put:
+      tags: [Epics]
+      summary: Update an epic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateEpicInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Epic" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    delete:
+      tags: [Epics]
+      summary: Delete an epic
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /epics/{id}/reorder:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Epics]
+      summary: Move an epic to a target position
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReorderInput" }
+      responses:
+        "200":
+          description: OK
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ========== Features ==========
+
+  /projects/{projectId}/features:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    post:
+      tags: [Features]
+      summary: Create a feature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateFeatureInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Feature" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    get:
+      tags: [Features]
+      summary: List features for a project
+      parameters:
+        - name: epic_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/FeatureStatus" }
+        - name: type
+          in: query
+          schema: { $ref: "#/components/schemas/FeatureType" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Feature" } }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{projectId}/features/order:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    put:
+      tags: [Features]
+      summary: Bulk-reorder features
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BulkOrderInput" }
+      responses:
+        "200":
+          description: OK
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /features/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      tags: [Features]
+      summary: Get a feature
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Feature" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    put:
+      tags: [Features]
+      summary: Update a feature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateFeatureInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Feature" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    delete:
+      tags: [Features]
+      summary: Delete a feature
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /features/{id}/status:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Features]
+      summary: Update feature status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/FeatureStatus" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Feature" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /features/{id}/branch:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Features]
+      summary: Set the branch name (and optionally base branch) on a feature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                branch_name: { type: string, nullable: true }
+                base_branch: { type: string, nullable: true }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Feature" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /features/{id}/commit:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Features]
+      summary: Record the commit hash for a completed feature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                commit_hash: { type: string, nullable: true }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Feature" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /features/{id}/reorder:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Features]
+      summary: Move a feature to a target position
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReorderInput" }
+      responses:
+        "200":
+          description: OK
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ========== Tasks ==========
+
+  /features/{featureId}/tasks:
+    parameters:
+      - { $ref: "#/components/parameters/featureId" }
+    post:
+      tags: [Tasks]
+      summary: Create a task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTaskInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Task" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    get:
+      tags: [Tasks]
+      summary: List tasks for a feature (ordered by order_index)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Task" } }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /features/{featureId}/tasks/order:
+    parameters:
+      - { $ref: "#/components/parameters/featureId" }
+    put:
+      tags: [Tasks]
+      summary: Bulk-reorder tasks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BulkOrderInput" }
+      responses:
+        "200":
+          description: OK
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /tasks/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      tags: [Tasks]
+      summary: Get a task
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Task" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    put:
+      tags: [Tasks]
+      summary: Update a task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateTaskInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Task" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    delete:
+      tags: [Tasks]
+      summary: Delete a task
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /tasks/{id}/status:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Tasks]
+      summary: Update task status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/TaskStatus" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Task" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /tasks/{id}/reorder:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Tasks]
+      summary: Move a task to a target position
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReorderInput" }
+      responses:
+        "200":
+          description: OK
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ========== Backlog ==========
+
+  /projects/{projectId}/backlog:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    post:
+      tags: [Backlog]
+      summary: Add a backlog item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateBacklogInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/BacklogItem" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    get:
+      tags: [Backlog]
+      summary: List backlog items for a project
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/BacklogStatus" }
+        - name: type
+          in: query
+          schema: { $ref: "#/components/schemas/BacklogType" }
+        - name: priority
+          in: query
+          schema: { $ref: "#/components/schemas/Priority" }
+        - { $ref: "#/components/parameters/limit" }
+        - { $ref: "#/components/parameters/offset" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/BacklogItem" } }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /backlog/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      tags: [Backlog]
+      summary: Get a backlog item
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/BacklogItem" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    put:
+      tags: [Backlog]
+      summary: Update a backlog item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateBacklogInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/BacklogItem" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    delete:
+      tags: [Backlog]
+      summary: Delete a backlog item
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /backlog/{id}/status:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [Backlog]
+      summary: Update backlog item status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/BacklogStatus" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/BacklogItem" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /backlog/{id}/promote:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    post:
+      tags: [Backlog]
+      summary: Promote a backlog item into a Feature
+      responses:
+        "201":
+          description: Feature created from backlog item
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Feature" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ========== User Stories ==========
+
+  /features/{featureId}/user-stories:
+    parameters:
+      - { $ref: "#/components/parameters/featureId" }
+    post:
+      tags: [User Stories]
+      summary: Create a user story
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateUserStoryInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/UserStory" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    get:
+      tags: [User Stories]
+      summary: List user stories for a feature (ordered by order_index)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/UserStory" } }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /features/{featureId}/user-stories/order:
+    parameters:
+      - { $ref: "#/components/parameters/featureId" }
+    put:
+      tags: [User Stories]
+      summary: Bulk-reorder user stories
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BulkOrderInput" }
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /user-stories/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      tags: [User Stories]
+      summary: Get a user story
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/UserStory" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    put:
+      tags: [User Stories]
+      summary: Update a user story
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateUserStoryInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/UserStory" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    delete:
+      tags: [User Stories]
+      summary: Delete a user story (linked tasks become unlinked, not deleted)
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /user-stories/{id}/reorder:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    patch:
+      tags: [User Stories]
+      summary: Move a user story to a target position
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReorderInput" }
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ========== Documents ==========
+
+  /projects/{projectId}/documents:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    post:
+      tags: [Documents]
+      summary: Create a document
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateDocumentInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Document" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    get:
+      tags: [Documents]
+      summary: List documents for a project
+      parameters:
+        - name: type
+          in: query
+          schema: { $ref: "#/components/schemas/DocumentType" }
+        - name: tag
+          in: query
+          schema: { type: string }
+        - { $ref: "#/components/parameters/limit" }
+        - { $ref: "#/components/parameters/offset" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Document" } }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /documents/{id}:
+    parameters:
+      - { $ref: "#/components/parameters/id" }
+    get:
+      tags: [Documents]
+      summary: Get a document
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Document" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    put:
+      tags: [Documents]
+      summary: Update a document
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateDocumentInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Document" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+    delete:
+      tags: [Documents]
+      summary: Delete a document
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ========== Dependency Graph ==========
+
+  /projects/{projectId}/graph:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    get:
+      tags: [Dependencies]
+      summary: Full feature dependency graph
+      description: Returns all feature nodes and dependency edges for the project.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeatureGraph" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{projectId}/graph/order:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    get:
+      tags: [Dependencies]
+      summary: Topological implementation order
+      description: Returns features grouped by implementation level. All features in a group can start simultaneously after the previous group completes. Reports cycles if any exist.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TopologicalOrder" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{projectId}/graph/independent-sets:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    get:
+      tags: [Dependencies]
+      summary: Independent feature sets for parallel agents
+      description: Partitions features into sets where no two members share a dependency edge. Each set can be assigned to a separate agent with no conflict risk.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/IndependentSet" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{projectId}/graph/components:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    get:
+      tags: [Dependencies]
+      summary: Connected feature clusters
+      description: Returns weakly connected components — clusters of features reachable from each other via any dependency edge. Flags clusters that span multiple epics, which may indicate misaligned epic boundaries.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ConnectedComponent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /features/{featureId}/dependencies:
+    parameters:
+      - { $ref: "#/components/parameters/featureId" }
+    get:
+      tags: [Dependencies]
+      summary: List feature dependencies
+      description: Returns all dependency edges touching this feature (both incoming and outgoing).
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/FeatureDependency" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Dependencies]
+      summary: Add feature dependency
+      description: Mark that this feature blocks (or relates to) another feature.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddFeatureDependencyInput" }
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /features/{featureId}/dependencies/{targetId}:
+    parameters:
+      - { $ref: "#/components/parameters/featureId" }
+      - name: targetId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Dependencies]
+      summary: Remove feature dependency
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /features/{featureId}/complexity:
+    parameters:
+      - { $ref: "#/components/parameters/featureId" }
+    get:
+      tags: [Dependencies]
+      summary: Feature complexity report
+      description: Returns in/out degree, bottleneck and decomposition signals, and actionable suggestions.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ComplexityReport" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /tasks/{taskId}/dependencies:
+    parameters:
+      - { $ref: "#/components/parameters/taskId" }
+    get:
+      tags: [Dependencies]
+      summary: List task dependencies
+      description: Returns all dependency edges touching this task.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TaskDependency" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Dependencies]
+      summary: Add task dependency
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddTaskDependencyInput" }
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /tasks/{taskId}/dependencies/{targetId}:
+    parameters:
+      - { $ref: "#/components/parameters/taskId" }
+      - name: targetId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Dependencies]
+      summary: Remove task dependency
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /features/{featureId}/ready:
+    parameters:
+      - { $ref: "#/components/parameters/featureId" }
+    get:
+      tags: [Dependencies]
+      summary: Feature readiness check
+      description: Returns whether a feature is ready to start based on the completion status of its blocking dependencies.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeatureReadiness" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ========== Gaps ==========
+
+  /projects/{projectId}/gaps:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    post:
+      tags: [Gaps]
+      summary: Create a gap
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateGapInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Gap" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    get:
+      tags: [Gaps]
+      summary: List gaps for a project
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/GapStatus" }
+        - name: kind
+          in: query
+          schema: { $ref: "#/components/schemas/GapKind" }
+        - name: priority
+          in: query
+          schema: { $ref: "#/components/schemas/GapPriority" }
+        - name: feature_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: epic_id
+          in: query
+          schema: { type: string, format: uuid }
+        - { $ref: "#/components/parameters/limit" }
+        - { $ref: "#/components/parameters/offset" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Gap" } }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /gaps/{gapId}:
+    parameters:
+      - name: gapId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Gaps]
+      summary: Get a gap by ID
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Gap" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Gaps]
+      summary: Update a gap
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateGapInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Gap" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Gaps]
+      summary: Delete a gap
+      responses:
+        "204": { $ref: "#/components/responses/NoContent" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /gaps/{gapId}/acknowledge:
+    parameters:
+      - name: gapId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Gaps]
+      summary: Acknowledge a gap
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Gap" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /gaps/{gapId}/resolve:
+    parameters:
+      - name: gapId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Gaps]
+      summary: Resolve a gap
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Gap" }
+                  error: { nullable: true, example: null }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }

@@ -11,8 +11,15 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
+	"strings"
+
+	"github.com/karlf/project-mcp-tracker/internal/api"
 	"github.com/karlf/project-mcp-tracker/internal/config"
 	pgstore "github.com/karlf/project-mcp-tracker/internal/repository/postgres"
+	"github.com/karlf/project-mcp-tracker/internal/service"
+	mcpserver "github.com/karlf/project-mcp-tracker/mcp"
 	"github.com/karlf/project-mcp-tracker/migrations"
 )
 
@@ -49,9 +56,84 @@ func run() error {
 	defer pool.Close()
 	slog.Info("database connected")
 
-	// Phase 5: replace with full chi router wired with all services.
+	// --- Repositories ---
+	projectRepo := pgstore.NewProjectRepo(pool)
+	goalRepo := pgstore.NewGoalRepo(pool)
+	techRepo := pgstore.NewTechStackRepo(pool)
+	decisionRepo := pgstore.NewDecisionRepo(pool)
+	epicRepo := pgstore.NewEpicRepo(pool)
+	featureRepo := pgstore.NewFeatureRepo(pool)
+	taskRepo := pgstore.NewTaskRepo(pool)
+	backlogRepo := pgstore.NewBacklogRepo(pool)
+	userStoryRepo := pgstore.NewUserStoryRepo(pool)
+	documentRepo := pgstore.NewDocumentRepo(pool)
+
+	// --- Services ---
+	projectSvc := service.NewProjectService(projectRepo)
+	goalSvc := service.NewGoalService(goalRepo, projectRepo)
+	techSvc := service.NewTechStackService(techRepo, projectRepo)
+	decisionSvc := service.NewDecisionService(decisionRepo, projectRepo)
+	epicSvc := service.NewEpicService(epicRepo, projectRepo)
+	featureSvc := service.NewFeatureService(featureRepo, projectRepo, epicRepo)
+	taskSvc := service.NewTaskService(taskRepo, featureRepo)
+	backlogSvc := service.NewBacklogService(backlogRepo, featureRepo, projectRepo)
+	userStorySvc := service.NewUserStoryService(userStoryRepo, featureRepo)
+	documentSvc := service.NewDocumentService(documentRepo, projectRepo)
+	roadmapSvc := service.NewRoadmapService(projectRepo, epicRepo, featureRepo, taskRepo)
+	exportSvc := service.NewExportService(projectRepo, goalRepo, techRepo, decisionRepo, epicRepo, featureRepo, taskRepo, userStoryRepo, documentRepo)
+	gitSvc := service.NewGitService(featureRepo, projectRepo)
+	featureDepRepo := pgstore.NewFeatureDependencyRepo(pool)
+	taskDepRepo := pgstore.NewTaskDependencyRepo(pool)
+	dependencySvc := service.NewDependencyService(featureDepRepo, taskDepRepo, featureRepo)
+	gapRepo := pgstore.NewGapRepo(pool)
+	gapSvc := service.NewGapService(gapRepo, projectRepo)
+
+	// --- MCP server ---
+	mcpSvcs := &mcpserver.Services{
+		Project:    projectSvc,
+		Goal:       goalSvc,
+		TechStack:  techSvc,
+		Decision:   decisionSvc,
+		Epic:       epicSvc,
+		Feature:    featureSvc,
+		Task:       taskSvc,
+		UserStory:  userStorySvc,
+		Backlog:    backlogSvc,
+		Document:   documentSvc,
+		Roadmap:    roadmapSvc,
+		Export:     exportSvc,
+		Git:        gitSvc,
+		Dependency: dependencySvc,
+		Gap:        gapSvc,
+	}
+	mcpSrv := mcpserver.NewMCPServer(mcpSvcs)
+
+	// --- HTTP router ---
+	corsOrigins := strings.Split(cfg.CORSAllowedOrigins, ",")
+	apiSvcs := api.Services{
+		Project:    projectSvc,
+		Goal:       goalSvc,
+		TechStack:  techSvc,
+		Decision:   decisionSvc,
+		Epic:       epicSvc,
+		Feature:    featureSvc,
+		Task:       taskSvc,
+		UserStory:  userStorySvc,
+		Backlog:    backlogSvc,
+		Document:   documentSvc,
+		Roadmap:    roadmapSvc,
+		Export:     exportSvc,
+		Dependency: dependencySvc,
+		Gap:        gapSvc,
+	}
+	apiRepos := api.Repos{
+		Feature: featureRepo,
+	}
+	chiRouter := api.NewRouter(apiSvcs, apiRepos, corsOrigins, slog.Default())
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handleHealth(pool))
+	mux.Handle("/", chiRouter)
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.Port),
@@ -62,26 +144,45 @@ func run() error {
 	}
 
 	slog.Info("server starting", "addr", srv.Addr, "env", cfg.Env)
+	slog.Info("api docs", "url", fmt.Sprintf("http://localhost:%d/docs/", cfg.Port))
+	slog.Info("mcp server starting", "port", cfg.MCPPort, "transport", cfg.MCPTransport)
 
-	errCh := make(chan error, 1)
-	go func() {
-		if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-			errCh <- err
+	eg, egCtx := errgroup.WithContext(ctx)
+
+	// Start HTTP server.
+	eg.Go(func() error {
+		errCh := make(chan error, 1)
+		go func() {
+			if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+				errCh <- err
+			}
+			close(errCh)
+		}()
+		select {
+		case <-egCtx.Done():
+			shutCtx, shutCancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer shutCancel()
+			if err := srv.Shutdown(shutCtx); err != nil {
+				return fmt.Errorf("http server shutdown: %w", err)
+			}
+			slog.Info("http server stopped")
+			return nil
+		case err := <-errCh:
+			return fmt.Errorf("http server: %w", err)
 		}
-		close(errCh)
-	}()
+	})
 
-	select {
-	case <-ctx.Done():
-		slog.Info("shutdown signal received")
-	case err := <-errCh:
-		return fmt.Errorf("server: %w", err)
-	}
+	// Start MCP server.
+	eg.Go(func() error {
+		mcpAddr := fmt.Sprintf(":%d", cfg.MCPPort)
+		if err := mcpserver.StartMCPServer(egCtx, mcpSrv, mcpAddr); err != nil {
+			return fmt.Errorf("mcp server: %w", err)
+		}
+		return nil
+	})
 
-	shutCtx, shutCancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer shutCancel()
-	if err := srv.Shutdown(shutCtx); err != nil {
-		return fmt.Errorf("server shutdown: %w", err)
+	if err := eg.Wait(); err != nil {
+		return err
 	}
 
 	slog.Info("server stopped")
