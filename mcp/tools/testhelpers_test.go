@@ -171,6 +171,9 @@ func (noopFeatureRepo) UpdateCommit(_ context.Context, id uuid.UUID, commitHash 
 }
 func (noopFeatureRepo) Move(_ context.Context, _ uuid.UUID, _ uuid.UUID, _ int) error   { return nil }
 func (noopFeatureRepo) BulkReorder(_ context.Context, _ uuid.UUID, _ []uuid.UUID) error { return nil }
+func (noopFeatureRepo) Search(_ context.Context, _ *uuid.UUID, _ string, _, _ int) ([]*domain.Feature, error) {
+	return nil, nil
+}
 
 // --- noopTaskRepo ---
 
@@ -194,6 +197,9 @@ func (noopTaskRepo) UpdateStatus(_ context.Context, id uuid.UUID, status domain.
 }
 func (noopTaskRepo) Move(_ context.Context, _ uuid.UUID, _ uuid.UUID, _ int) error   { return nil }
 func (noopTaskRepo) BulkReorder(_ context.Context, _ uuid.UUID, _ []uuid.UUID) error { return nil }
+func (noopTaskRepo) Search(_ context.Context, _ *uuid.UUID, _ string, _, _ int) ([]*domain.TaskSearchResult, error) {
+	return nil, nil
+}
 
 // --- testDecisionRepo ---
 

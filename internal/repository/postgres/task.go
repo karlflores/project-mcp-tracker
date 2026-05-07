@@ -237,6 +237,41 @@ func (r *TaskRepo) Move(ctx context.Context, id uuid.UUID, featureID uuid.UUID, 
 	return nil
 }
 
+func (r *TaskRepo) Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.TaskSearchResult, error) {
+	const q = `
+		SELECT t.id, t.feature_id, t.user_story_id, t.name, t.description, t.status,
+		       t.order_index, t.created_at, t.updated_at,
+		       f.project_id, f.name AS feature_name
+		FROM tasks t
+		JOIN features f ON t.feature_id = f.id
+		WHERE ($1::uuid IS NULL OR f.project_id = $1)
+		  AND t.name ILIKE '%' || $2 || '%'
+		ORDER BY f.project_id, t.order_index
+		LIMIT $3 OFFSET $4`
+	rows, err := r.pool.Query(ctx, q, projectID, query, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("postgres/task: Search: %w", err)
+	}
+	defer rows.Close()
+
+	var results []*domain.TaskSearchResult
+	for rows.Next() {
+		var r domain.TaskSearchResult
+		if err := rows.Scan(
+			&r.ID, &r.FeatureID, &r.UserStoryID, &r.Name, &r.Description, &r.Status,
+			&r.OrderIndex, &r.CreatedAt, &r.UpdatedAt,
+			&r.ProjectID, &r.FeatureName,
+		); err != nil {
+			return nil, fmt.Errorf("postgres/task: Search: scan: %w", err)
+		}
+		results = append(results, &r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("postgres/task: Search: rows: %w", err)
+	}
+	return results, nil
+}
+
 func (r *TaskRepo) BulkReorder(ctx context.Context, featureID uuid.UUID, orderedIDs []uuid.UUID) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {

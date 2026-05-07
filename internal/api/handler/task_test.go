@@ -53,6 +53,9 @@ func (m *mockTaskSvc) Move(ctx context.Context, id uuid.UUID, featureID uuid.UUI
 func (m *mockTaskSvc) BulkReorder(ctx context.Context, featureID uuid.UUID, orderedIDs []uuid.UUID) error {
 	return m.bulkReorderFn(ctx, featureID, orderedIDs)
 }
+func (m *mockTaskSvc) Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.TaskSearchResult, error) {
+	return nil, nil
+}
 
 func newTaskRouter(svc *mockTaskSvc) http.Handler {
 	h := handler.NewTaskHandler(svc)

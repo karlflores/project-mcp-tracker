@@ -156,7 +156,7 @@ func RegisterFeatureTools(s *server.MCPServer, svcs Services) {
 	// get_feature
 	s.AddTool(
 		mcp.NewTool("get_feature",
-			mcp.WithDescription("Get a feature by ID with full task list, criteria, notes, and branch info"),
+			mcp.WithDescription("Get a feature by ID including its full task list, criteria, notes, and branch info. Tasks are always included so no separate list_tasks call is needed."),
 			mcp.WithString("feature_id",
 				mcp.Required(),
 				mcp.Description("Feature UUID"),
@@ -171,7 +171,17 @@ func RegisterFeatureTools(s *server.MCPServer, svcs Services) {
 			if err != nil {
 				return nil, fmt.Errorf("tool/get_feature: %w", err)
 			}
-			return resultJSON(feature)
+			tasks, err := svcs.Task.ListByFeature(ctx, id)
+			if err != nil {
+				return nil, fmt.Errorf("tool/get_feature: list tasks: %w", err)
+			}
+			if tasks == nil {
+				tasks = []*domain.Task{}
+			}
+			return resultJSON(struct {
+				*domain.Feature
+				Tasks []*domain.Task `json:"tasks"`
+			}{feature, tasks})
 		},
 	)
 
@@ -362,6 +372,41 @@ func RegisterFeatureTools(s *server.MCPServer, svcs Services) {
 				return nil, fmt.Errorf("tool/reorder_features: %w", err)
 			}
 			return resultJSON(map[string]string{"status": "ok"})
+		},
+	)
+
+	// find_features
+	s.AddTool(
+		mcp.NewTool("find_features",
+			mcp.WithDescription("Search for features by name substring. Omit project_id to search across all projects. Returns matching features with project_id, status, and scope."),
+			mcp.WithString("q",
+				mcp.Required(),
+				mcp.Description("Name substring to search for (case-insensitive)"),
+			),
+			mcp.WithString("project_id",
+				mcp.Description("Optional project UUID to restrict search to one project"),
+			),
+			mcp.WithNumber("limit",
+				mcp.Description("Max results (default 50)"),
+			),
+			mcp.WithNumber("offset",
+				mcp.Description("Pagination offset (default 0)"),
+			),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			projectID, err := getOptionalUUID(req, "project_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/find_features: %w", err)
+			}
+			limit := getInt(req, "limit")
+			if limit <= 0 {
+				limit = 50
+			}
+			results, err := svcs.Feature.Search(ctx, projectID, getString(req, "q"), limit, getInt(req, "offset"))
+			if err != nil {
+				return nil, fmt.Errorf("tool/find_features: %w", err)
+			}
+			return resultJSON(results)
 		},
 	)
 }

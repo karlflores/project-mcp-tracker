@@ -36,6 +36,14 @@ type Task struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
+// TaskSearchResult is returned by cross-project task search and includes the
+// parent project and feature IDs so the caller can act on results immediately.
+type TaskSearchResult struct {
+	Task
+	ProjectID   uuid.UUID `json:"project_id"`
+	FeatureName string    `json:"feature_name"`
+}
+
 type CreateTaskInput struct {
 	UserStoryID *uuid.UUID `json:"user_story_id"`
 	Name        string     `json:"name"         validate:"required"`

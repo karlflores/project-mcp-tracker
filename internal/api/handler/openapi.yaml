@@ -2,11 +2,11 @@ openapi: "3.0.3"
 info:
   title: Project MCP Tracker API
   description: |
-    REST API for structured project planning. All responses are wrapped in an envelope:
+    REST API for structured project planning. All responses use a consistent envelope.
 
-    **Success:** `{ "data": <payload>, "error": null }`
+    Success: {"data": ..., "error": null}
 
-    **Error:** `{ "data": null, "error": { "code": "...", "message": "..." } }`
+    Error: {"data": null, "error": {"code": "NOT_FOUND", "message": "..."}}
   version: "1.0.0"
 
 servers:
@@ -82,7 +82,7 @@ components:
     ErrorEnvelope:
       type: object
       properties:
-        data: { nullable: true, example: null }
+        data: { nullable: true }
         error:
           type: object
           properties:
@@ -702,7 +702,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Project" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -724,7 +724,7 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/Project" } }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "500": { $ref: "#/components/responses/InternalError" }
 
   /projects/{id}:
@@ -742,7 +742,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Project" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -764,7 +764,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Project" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -802,7 +802,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Project" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -830,7 +830,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Project" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -850,7 +850,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/RoadmapView" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -870,7 +870,7 @@ paths:
                 type: object
                 properties:
                   data: { type: string }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -897,7 +897,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/ProjectGoal" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -914,7 +914,7 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/ProjectGoal" } }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -937,8 +937,8 @@ paths:
               schema:
                 type: object
                 properties:
-                  data: { type: object, properties: { status: { type: string, example: ok } } }
-                  error: { nullable: true, example: null }
+                  data: { type: object, properties: { status: { type: string, example: "ok" } } }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -957,7 +957,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/ProjectGoal" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -979,7 +979,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/ProjectGoal" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1017,7 +1017,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/ProjectGoal" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1042,7 +1042,7 @@ paths:
                 type: object
                 properties:
                   data: { type: object, properties: { status: { type: string } } }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1069,7 +1069,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/TechStackEntry" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1086,7 +1086,7 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/TechStackEntry" } }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -1122,7 +1122,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/TechStackEntry" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1144,7 +1144,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/TechStackEntry" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1198,7 +1198,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Decision" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1219,7 +1219,7 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/Decision" } }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -1238,7 +1238,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Decision" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1260,7 +1260,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Decision" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1294,7 +1294,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Decision" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1314,7 +1314,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Decision" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1334,7 +1334,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Decision" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1361,7 +1361,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Epic" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1378,7 +1378,7 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/Epic" } }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -1414,7 +1414,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Epic" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1436,7 +1436,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Epic" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1490,7 +1490,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Feature" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1517,7 +1517,7 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/Feature" } }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -1553,7 +1553,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Feature" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1575,7 +1575,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Feature" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1613,7 +1613,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Feature" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1642,7 +1642,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Feature" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1670,7 +1670,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Feature" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1715,7 +1715,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Task" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1732,7 +1732,7 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/Task" } }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -1768,7 +1768,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Task" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1790,7 +1790,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Task" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1828,7 +1828,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Task" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1873,7 +1873,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/BacklogItem" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1902,7 +1902,7 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/BacklogItem" } }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -1921,7 +1921,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/BacklogItem" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1943,7 +1943,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/BacklogItem" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1981,7 +1981,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/BacklogItem" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -2001,7 +2001,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Feature" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -2028,7 +2028,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/UserStory" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -2045,7 +2045,7 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/UserStory" } }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -2080,7 +2080,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/UserStory" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -2102,7 +2102,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/UserStory" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -2155,7 +2155,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Document" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -2181,7 +2181,7 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/Document" } }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -2200,7 +2200,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Document" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -2222,7 +2222,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Document" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -2451,7 +2451,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Gap" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -2485,7 +2485,7 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/Gap" } }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -2507,7 +2507,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Gap" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -2528,7 +2528,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Gap" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -2559,7 +2559,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Gap" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -2582,7 +2582,155 @@ paths:
                 type: object
                 properties:
                   data: { $ref: "#/components/schemas/Gap" }
-                  error: { nullable: true, example: null }
+                  error: { nullable: true }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /features/search:
+    get:
+      tags: [Features]
+      summary: Search features by name
+      description: Case-insensitive substring search across features. Omit project_id to search across all projects.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+          description: Name substring to search for
+        - name: project_id
+          in: query
+          schema: { type: string, format: uuid }
+          description: Restrict search to a single project (optional)
+        - { $ref: "#/components/parameters/limit" }
+        - { $ref: "#/components/parameters/offset" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Feature" }
+                  error: { nullable: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /tasks/search:
+    get:
+      tags: [Tasks]
+      summary: Search tasks by name
+      description: Case-insensitive substring search across tasks. Omit project_id to search across all projects. Results include project_id and feature_name for context.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+          description: Name substring to search for
+        - name: project_id
+          in: query
+          schema: { type: string, format: uuid }
+          description: Restrict search to a single project (optional)
+        - { $ref: "#/components/parameters/limit" }
+        - { $ref: "#/components/parameters/offset" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: "#/components/schemas/Task" }
+                        - type: object
+                          properties:
+                            project_id: { type: string, format: uuid }
+                            feature_name: { type: string }
+                  error: { nullable: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{projectId}/graph/check:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    post:
+      tags: [Dependencies]
+      summary: Simulate proposed dependency edges
+      description: Clones the current graph, injects the proposed edges, and reports any cycles, depth increases, or new bottleneck nodes — without persisting anything.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [edges]
+              properties:
+                edges:
+                  type: array
+                  items:
+                    type: object
+                    required: [from_id, to_id]
+                    properties:
+                      from_id: { type: string, format: uuid }
+                      to_id: { type: string, format: uuid }
+                      kind: { type: string, enum: [blocks, relates_to], default: blocks }
+      responses:
+        "200":
+          description: Simulation result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      safe: { type: boolean }
+                      cycles:
+                        type: array
+                        items:
+                          type: array
+                          items: { type: string, format: uuid }
+                      depth_increased: { type: boolean }
+                      new_critical_nodes:
+                        type: array
+                        items: { type: string, format: uuid }
+                  error: { nullable: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /projects/{projectId}/graph/scope-conflicts:
+    parameters:
+      - { $ref: "#/components/parameters/projectId" }
+    get:
+      tags: [Dependencies]
+      summary: Get scope conflict pairs
+      description: Returns pairs of features that share the same scope tag but have no dependency edge between them, indicating potential implicit coupling.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        scope: { type: string }
+                        feature_a: { type: string, format: uuid }
+                        feature_b: { type: string, format: uuid }
+                        feature_a_name: { type: string }
+                        feature_b_name: { type: string }
+                  error: { nullable: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "500": { $ref: "#/components/responses/InternalError" }

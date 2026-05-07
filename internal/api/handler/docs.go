@@ -31,11 +31,11 @@ var swaggerUI = []byte(`<!DOCTYPE html>
   <meta charset="UTF-8">
   <title>Project MCP Tracker – API Docs</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css">
 </head>
 <body>
 <div id="swagger-ui"></div>
-<script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script src="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
 <script>
   SwaggerUIBundle({
     url: "/docs/openapi.yaml",
@@ -43,6 +43,7 @@ var swaggerUI = []byte(`<!DOCTYPE html>
     presets: [SwaggerUIBundle.presets.apis, SwaggerUIBundle.SwaggerUIStandalonePreset],
     layout: "BaseLayout",
     deepLinking: true,
+    validatorUrl: null,
   });
 </script>
 </body>

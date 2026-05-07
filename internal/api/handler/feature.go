@@ -15,6 +15,7 @@ type featureService interface {
 	Create(ctx context.Context, projectID uuid.UUID, input domain.CreateFeatureInput) (*domain.Feature, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*domain.Feature, error)
 	ListByProject(ctx context.Context, projectID uuid.UUID, epicID *uuid.UUID, status *domain.FeatureStatus, ftype *domain.FeatureType) ([]*domain.Feature, error)
+	Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.Feature, error)
 	Update(ctx context.Context, id uuid.UUID, input domain.UpdateFeatureInput) (*domain.Feature, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	UpdateStatus(ctx context.Context, id uuid.UUID, status domain.FeatureStatus) (*domain.Feature, error)
@@ -46,6 +47,7 @@ func (h *featureHandler) NestedRoutes() func(r chi.Router) {
 
 func (h *featureHandler) StandaloneRoutes() func(r chi.Router) {
 	return func(r chi.Router) {
+		r.Get("/search", h.handleSearch)
 		r.Get("/{id}", h.handleGet)
 		r.Put("/{id}", h.handleUpdate)
 		r.Delete("/{id}", h.handleDelete)
@@ -252,6 +254,30 @@ func (h *featureHandler) handleMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *featureHandler) handleSearch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	if q == "" {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "q is required")
+		return
+	}
+	var projectID *uuid.UUID
+	if raw := r.URL.Query().Get("project_id"); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "BAD_REQUEST", "invalid project_id")
+			return
+		}
+		projectID = &id
+	}
+	limit, offset := parsePagination(r)
+	results, err := h.svc.Search(r.Context(), projectID, q, limit, offset)
+	if err != nil {
+		mapServiceError(w, fmt.Errorf("handler/feature: handleSearch: %w", err))
+		return
+	}
+	writeJSON(w, http.StatusOK, results)
 }
 
 func (h *featureHandler) handleBulkReorder(w http.ResponseWriter, r *http.Request) {

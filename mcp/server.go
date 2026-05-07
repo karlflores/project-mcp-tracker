@@ -62,6 +62,8 @@ func NewMCPServer(svcs *Services) *server.MCPServer {
 	tools.RegisterDependencyTools(s, ts)
 	tools.RegisterGapTools(s, ts)
 	tools.RegisterScaffoldTools(s, ts)
+	tools.RegisterContextTools(s, ts)
+	tools.RegisterWorkflowTools(s, ts)
 
 	return s
 }

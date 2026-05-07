@@ -13,8 +13,39 @@ Agents like Claude can use this tool to maintain a living project plan without r
 - Detect scope conflicts — features in the same domain with no dependency edge
 - Simulate proposed dependency edges before committing them
 - Export the full plan as Markdown at any time
+- Start a session, begin a feature, and wrap it up with **single compound tool calls** — reducing round-trips in agentic workflows
 
 The intended workflow is: human describes what they want to build → agent calls `scaffold_project` → agent drives implementation by reading and updating plan state as it works.
+
+## Practical Example
+
+Here is what a typical agentic session looks like end-to-end. The comments show which MCP tools are called.
+
+```
+# --- Session start ---
+start_session(path="/home/user/repos/my-app")
+# → returns project, roadmap, and open decisions in one call
+
+# --- Begin a feature ---
+start_feature(feature_id="...", branch_name="feat/add-auth")
+# → links branch, marks feature in_progress, returns feature + task list
+
+# Agent now works through the tasks:
+update_task_status(task_id="...", status="completed")   # ×N as tasks are done
+
+# --- Wrap up the feature ---
+complete_feature(feature_id="...", commit_hash="a3f9c12")
+# → marks all remaining tasks completed, records commit, marks feature completed
+
+# --- Record a discovery during implementation ---
+add_gap(project_id="...", title="Rate limiting not scoped", severity="medium")
+
+# --- Finish session ---
+export_project(project_id="...")
+# → full Markdown snapshot of the current plan
+```
+
+Without the workflow tools the same session requires: `get_project_context` + `get_roadmap` + `list_decisions` + `update_feature_status` + `link_branch` + `get_feature` + `list_tasks` + `update_task_status`×N + `set_commit` + `update_feature_status`. The compound tools cut this to three calls for the bookkeeping work.
 
 ## Features
 
@@ -32,8 +63,10 @@ The intended workflow is: human describes what they want to build → agent call
 - **Complexity report**: critical nodes (in-degree ≥ 3), depth, largest component, graph colouring
 - **Roadmap view**: computed aggregate across epics and features
 - **Full Markdown export**: one call produces a complete plan document
+- **Search**: find features and tasks by name substring, optionally scoped to a project
 - **Batch creates**: `batch_create_*` tools for goals, epics, tech stack, decisions, user stories, features
 - **`scaffold_project`**: create an entire project with goals, tech stack, decisions, epics, and features in one atomic MCP call
+- **Workflow compound tools**: `start_session`, `start_feature`, `complete_feature` replace multi-step sequences with single calls
 - **REST API** (chi) + **MCP server** (SSE or stdio) from a single binary
 - **Auto-migrations** on startup
 
@@ -70,6 +103,25 @@ cp .env.example .env
 make migrate-up
 make run
 ```
+
+## Project Context File
+
+Each repository stores a `.mcp-tracker.json` file in its root that links it to a project ID:
+
+```json
+{
+  "project_id": "550e8400-e29b-41d4-a716-446655440000",
+  "server": "http://localhost:8081"
+}
+```
+
+**At the start of every session**, call `start_session(path)` with the repo root. It reads this file and returns the project, roadmap, and open decisions in a single call — no follow-up lookups required.
+
+**First-time setup** — either:
+- Pass `repo_path` to `scaffold_project` and the file is written automatically, or
+- Call `init_project_context(project_id, path)` after `create_project`
+
+This file can be committed to the repository so the whole team shares the same project context.
 
 ## Connecting Claude to the MCP Server
 
@@ -127,11 +179,29 @@ All configuration is via environment variables (see `.env.example`):
 
 Tools are organized by category. All tools are callable from any MCP-compatible agent.
 
+### Workflow (compound tools)
+
+These replace common multi-step sequences with a single atomic call. Use them instead of the individual tools they subsume.
+
+| Tool | Replaces | Description |
+|---|---|---|
+| `start_session` | `get_project_context` + `get_roadmap` + `list_decisions` | Read `.mcp-tracker.json`, return project + roadmap + open decisions |
+| `start_feature` | `link_branch` + `update_feature_status` + `get_feature` + `list_tasks` | Link branch, mark in_progress, return feature with tasks |
+| `complete_feature` | `update_task_status`×N + `set_commit` + `update_feature_status` | Mark all tasks done, record commit, mark feature completed |
+
+### Session Context
+
+| Tool | Description |
+|---|---|
+| `start_session` | **Primary session-start tool** — reads `.mcp-tracker.json` and returns project + roadmap + open decisions |
+| `get_project_context` | Read `.mcp-tracker.json` from a repo root and return the linked project |
+| `init_project_context` | Write `.mcp-tracker.json` to a repo root, linking it to a project ID |
+
 ### Project & Scaffold
 
 | Tool | Description |
 |---|---|
-| `scaffold_project` | Create a full project hierarchy (goals, tech stack, decisions, epics, features) in one call |
+| `scaffold_project` | Create a full project hierarchy (goals, tech stack, decisions, epics, features) in one call; optionally writes `.mcp-tracker.json` via `repo_path` |
 | `list_projects` | List all projects with optional status filter |
 | `get_project` | Get a single project by ID |
 | `get_roadmap` | Get the computed roadmap view for a project |
@@ -176,23 +246,25 @@ Tools are organized by category. All tools are callable from any MCP-compatible 
 
 | Tool | Description |
 |---|---|
-| `get_feature` | Get a single feature by ID |
-| `list_features` | List features for a project (optionally filtered by epic) |
+| `get_feature` | Get a feature by ID — **always includes full task list**, no separate `list_tasks` needed |
+| `list_features` | List features for a project (filterable by epic, status, and type) |
+| `find_features` | Search features by name substring; optionally scoped to a project |
 | `create_feature` | Create a feature with optional scope tag |
 | `update_feature` | Update a feature's fields including scope |
 | `update_feature_status` | Update feature status |
+| `delete_feature` | Delete a feature |
 | `link_branch` | Set the git branch for a feature |
 | `set_commit` | Record the wrap commit hash for a feature |
-| `move_feature` | Move a feature to a different epic |
-| `reorder_features` | Reorder features within an epic |
+| `move_feature` | Move a feature to a target position |
+| `reorder_features` | Reorder features by submitting full desired order |
 | `batch_create_features` | Create multiple features in one call |
 
 ### Tasks
 
 | Tool | Description |
 |---|---|
-| `get_task` | Get a single task by ID |
 | `list_tasks` | List tasks for a feature |
+| `find_tasks` | Search tasks by name substring; includes `project_id` and `feature_name` in results |
 | `update_task_status` | Update task status |
 | `move_task` | Move a task to a different feature |
 | `reorder_tasks` | Reorder tasks within a feature |
@@ -241,6 +313,7 @@ Tools are organized by category. All tools are callable from any MCP-compatible 
 | `add_gap` | Record a gap or risk with severity |
 | `update_gap` | Update a gap's details |
 | `resolve_gap` | Mark a gap as resolved |
+| `acknowledge_gap` | Acknowledge a gap without resolving it |
 
 ## REST API
 
@@ -316,6 +389,7 @@ Base path: `/api/v1`
 |---|---|---|
 | `POST` | `/projects/{id}/features` | Create a feature |
 | `GET` | `/projects/{id}/features` | List features |
+| `GET` | `/features/search` | Search features by name (`?q=`, optional `?project_id=`, `?limit=`, `?offset=`) |
 | `GET` | `/features/{id}` | Get a feature |
 | `PUT` | `/features/{id}` | Update a feature |
 | `DELETE` | `/features/{id}` | Delete a feature |
@@ -331,6 +405,7 @@ Base path: `/api/v1`
 |---|---|---|
 | `POST` | `/features/{id}/tasks` | Create a task |
 | `GET` | `/features/{id}/tasks` | List tasks |
+| `GET` | `/tasks/search` | Search tasks by name (`?q=`, optional `?project_id=`, `?limit=`, `?offset=`) |
 | `GET` | `/tasks/{id}` | Get a task |
 | `PUT` | `/tasks/{id}` | Update a task |
 | `DELETE` | `/tasks/{id}` | Delete a task |
@@ -392,6 +467,7 @@ Base path: `/api/v1`
 | `PUT` | `/gaps/{id}` | Update a gap |
 | `DELETE` | `/gaps/{id}` | Delete a gap |
 | `PATCH` | `/gaps/{id}/resolve` | Resolve a gap |
+| `PATCH` | `/gaps/{id}/acknowledge` | Acknowledge a gap |
 
 ### Health
 

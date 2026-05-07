@@ -726,7 +726,7 @@ Explicit, typed dependency links between features and between tasks. A graph ser
 - [x] **10.10** — Add dependency graph routes and schemas to OpenAPI spec
 - [x] **10.11** — Add smoke test coverage for dependency graph endpoints
 - [x] **10.12** — Connected-component grouping → flags clusters that span epic boundaries with actionable suggestions
-- [ ] **10.13** — (Future) Scope-field on features (`["auth","db","api"]`) for implicit coupling detection beyond explicit dep edges
+- [x] **10.13** — Scope field on features + `get_scope_conflicts` MCP tool + `GET /projects/{id}/graph/scope-conflicts` REST endpoint (resolved as G4)
 
 ---
 
@@ -756,7 +756,7 @@ Explicit, typed dependency links between features and between tasks. A graph ser
 | G8 | `create_decision` / `update_decision` lose structure — options[], outcome, status dropped from MCP tool | technical | high | resolved — outcome + rationale exposed; auto-resolves if outcome set |
 | G9 | No "scaffold project from outline" tool — bootstrapping a full project plan takes 20+ tool calls | process | critical | resolved — `scaffold_project` tool added |
 | G10 | Export is read-only — agent can read PLAN.md export but cannot import/bootstrap a project from one | scope | medium | won't implement — agent reads the markdown and calls scaffold_project/batch tools directly; parser-based import is fragile and redundant |
-| G11 | No search/find tools — list_features requires project_id; cross-project or name-based lookup is N+1 | technical | low | open |
+| G11 | No search/find tools — list_features requires project_id; cross-project or name-based lookup is N+1 | technical | low | resolved — `find_features` + `find_tasks` MCP tools + `GET /features/search` + `GET /tasks/search` REST endpoints |
 | G12 | No `update_gap` link fields in MCP — agent can create a gap but cannot later link it to a feature/task | process | medium | resolved — link fields already present in `update_gap` |
 
 **Tasks:**
@@ -772,7 +772,7 @@ Explicit, typed dependency links between features and between tasks. A graph ser
 - [x] **11.10** — OpenAPI schemas and paths for gaps
 - [x] **11.11** — Smoke test coverage for feature readiness and gap lifecycle
 - [x] **11.12** — `POST /projects/{id}/graph/check` + `check_proposed_dependencies` MCP tool — simulates proposed edges, reports cycles, depth increase, new bottlenecks (addresses G3)
-- [ ] **11.13** — (Future) `scope` array field on features for implicit coupling detection (addresses G4)
+- [x] **11.13** — `scope` field on features for implicit coupling detection (resolved as G4)
 
 ---
 
@@ -788,8 +788,50 @@ Fix structural gaps in the MCP tool layer that block agents from efficiently sco
 - [x] **12.5** — Add `batch_create_goals`, `batch_create_tech_stack`, `batch_create_decisions`, `batch_create_epics`, `batch_create_user_stories` (G6, G7)
 - [x] **12.6** — Add `scaffold_project` tool: single JSON call creates project + goals + tech stack + decisions + epics + features; returns all IDs (G9)
 - [x] **12.7** — `update_gap` already exposes link fields (`feature_id`, `task_id`, `user_story_id`, `epic_id`) in MCP tool (G12)
-- [ ] **12.8** — (Future) Read-only search: `find_features_by_name`, `find_tasks_by_name` across a project (G11)
-- [ ] **12.9** — (Future) Project import from PLAN.md-style markdown export (G10)
+- [x] **12.8** — `find_features` + `find_tasks` MCP tools; `GET /features/search?q=&project_id=` + `GET /tasks/search?q=&project_id=` REST endpoints; optional project_id for cross-project search (G11)
+- [x] **12.9** — Won't implement — agent reads markdown and calls scaffold_project/batch tools directly (G10)
+
+---
+
+### Phase 13 — Agent Experience Improvements
+
+Incremental improvements surfaced by agent-in-the-loop testing. Each item reduces friction in a real agentic coding session. Items are ordered by implementation complexity (low → high); tackle them individually.
+
+**13.1 — Bulk task status update**
+- Add `BulkUpdateStatus(ctx, ids []uuid.UUID, status TaskStatus) ([]*Task, error)` to `TaskService` and `TaskRepository`
+- Postgres: `UPDATE tasks SET status=$1, updated_at=now() WHERE id = ANY($2) RETURNING ...`
+- REST: `PATCH /tasks/status` with body `{ "ids": [...], "status": "completed" }`
+- MCP tool: `bulk_update_task_status(ids[], status)` — returns updated tasks
+- OpenAPI + handler tests
+
+**13.2 — Testing criteria on tasks**
+- Migration: add `testing_criteria TEXT NOT NULL DEFAULT ''` to `tasks`
+- Add `TestingCriteria string` to `domain.Task`, `CreateTaskInput`, `UpdateTaskInput`
+- Update `taskColumns` constant in postgres repo + scan + insert + update queries
+- Expose in REST handler (already passes through `UpdateTaskInput`)
+- Expose in MCP `create_task` + `update_task` tools (add `testing_criteria` string param)
+- OpenAPI schema update
+
+**13.3 — Timestamps on export**
+- Update `ExportService` Markdown template to render `created_at` on features and `updated_at` on tasks when non-zero
+- Format: `Created: 2025-01-15` / `Updated: 2025-01-20` in italics beneath each entry
+- No schema or service changes needed — timestamps already on all domain types
+
+**13.4 — Duplicate project name warning**
+- In `ProjectService.Create`: before insert, call `repo.ExistsByName(ctx, name)` — returns bool
+- Add `ExistsByName(ctx context.Context, name string) (bool, error)` to `ProjectRepository` interface and Postgres impl
+- If true, return a wrapped sentinel error `ErrDuplicateProjectName` (HTTP 409 / MCP error)
+- Unit test: mock returns true, verify service surfaces the error
+
+**13.5 — Epic status field**
+- Migration: add `status TEXT NOT NULL DEFAULT 'not_started'` + check constraint to `epics`
+- Domain: add `EpicStatus` type + constants (`not_started | in_progress | completed | failed`), add `Status EpicStatus` to `Epic`; add `Status *EpicStatus` to `CreateEpicInput` + `UpdateEpicInput`; add `UpdateEpicStatusInput`
+- Update `epicColumns`, scan, insert, update queries in postgres repo
+- Add `UpdateStatus(ctx, id, status) (*Epic, error)` to `EpicService` + `EpicRepository`
+- REST: `PATCH /epics/{id}/status` endpoint
+- MCP tool: `update_epic_status(epic_id, status)` tool
+- Update `list_epics` / `batch_create_epics` to accept and return status
+- OpenAPI schema + handler test
 
 ---
 

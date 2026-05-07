@@ -53,6 +53,9 @@ func (m *mockFeatureSvc) Move(ctx context.Context, id uuid.UUID, projectID uuid.
 func (m *mockFeatureSvc) BulkReorder(ctx context.Context, projectID uuid.UUID, orderedIDs []uuid.UUID) error {
 	return m.bulkReorderFn(ctx, projectID, orderedIDs)
 }
+func (m *mockFeatureSvc) Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.Feature, error) {
+	return nil, nil
+}
 
 type mockFeatureRepo struct {
 	updateBranchFn func(ctx context.Context, id uuid.UUID, branchName, baseBranch *string) (*domain.Feature, error)

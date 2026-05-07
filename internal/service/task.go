@@ -87,3 +87,14 @@ func (s *TaskService) BulkReorder(ctx context.Context, featureID uuid.UUID, orde
 	}
 	return nil
 }
+
+func (s *TaskService) Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.TaskSearchResult, error) {
+	if query == "" {
+		return nil, fmt.Errorf("service/task: Search: query is required")
+	}
+	results, err := s.repo.Search(ctx, projectID, query, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("service/task: Search: %w", err)
+	}
+	return results, nil
+}

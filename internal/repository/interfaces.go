@@ -71,6 +71,7 @@ type FeatureRepository interface {
 	Create(ctx context.Context, projectID uuid.UUID, input domain.CreateFeatureInput) (*domain.Feature, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*domain.Feature, error)
 	ListByProject(ctx context.Context, projectID uuid.UUID, epicID *uuid.UUID, status *domain.FeatureStatus, ftype *domain.FeatureType) ([]*domain.Feature, error)
+	Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.Feature, error)
 	Update(ctx context.Context, id uuid.UUID, input domain.UpdateFeatureInput) (*domain.Feature, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	UpdateStatus(ctx context.Context, id uuid.UUID, status domain.FeatureStatus) (*domain.Feature, error)
@@ -84,6 +85,7 @@ type TaskRepository interface {
 	Create(ctx context.Context, featureID uuid.UUID, input domain.CreateTaskInput) (*domain.Task, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*domain.Task, error)
 	ListByFeature(ctx context.Context, featureID uuid.UUID) ([]*domain.Task, error)
+	Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.TaskSearchResult, error)
 	Update(ctx context.Context, id uuid.UUID, input domain.UpdateTaskInput) (*domain.Task, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	UpdateStatus(ctx context.Context, id uuid.UUID, status domain.TaskStatus) (*domain.Task, error)

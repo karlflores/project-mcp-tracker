@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -60,11 +62,12 @@ type scaffoldFeature struct {
 
 // scaffoldResult is returned to the caller so the agent has all created IDs.
 type scaffoldResult struct {
-	ProjectID string                    `json:"project_id"`
-	Goals     []idName                  `json:"goals"`
-	TechStack []idName                  `json:"tech_stack"`
-	Decisions []idName                  `json:"decisions"`
-	Epics     []scaffoldEpicResult      `json:"epics"`
+	ProjectID      string               `json:"project_id"`
+	ContextWritten string               `json:"context_file,omitempty"`
+	Goals          []idName             `json:"goals"`
+	TechStack      []idName             `json:"tech_stack"`
+	Decisions      []idName             `json:"decisions"`
+	Epics          []scaffoldEpicResult `json:"epics"`
 }
 
 type idName struct {
@@ -89,10 +92,13 @@ Accepts a single JSON string describing the full project structure: name, descri
 goals:     [{description}]
 tech_stack: [{concern, choice, rationale}]
 decisions: [{title, description, outcome, rationale}]  — outcome makes it immediately 'decided'
-epics:     [{name, description, features: [{name, description, type, success_criteria, testing_criteria, notes}]}]`),
+epics:     [{name, description, features: [{name, description, type, scope, success_criteria, testing_criteria, notes}]}]`),
 			mcp.WithString("project_json",
 				mcp.Required(),
 				mcp.Description(`JSON object with: name (required), description, default_branch, definition_of_done, definition_of_ready, goals[], tech_stack[], decisions[], epics[] (each epic may contain features[])`),
+			),
+			mcp.WithString("repo_path",
+				mcp.Description("Optional: absolute path to the repository root. If provided, writes .mcp-tracker.json there so get_project_context works immediately in future sessions."),
 			),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -117,6 +123,18 @@ epics:     [{name, description, features: [{name, description, type, success_cri
 				return nil, fmt.Errorf("tool/scaffold_project: create project: %w", err)
 			}
 			result := scaffoldResult{ProjectID: proj.ID.String()}
+
+			// Optionally write .mcp-tracker.json so future sessions resolve immediately.
+			if repoPath := getString(req, "repo_path"); repoPath != "" {
+				pc := projectContextFile{ProjectID: proj.ID.String()}
+				b, _ := json.MarshalIndent(pc, "", "  ")
+				b = append(b, '\n')
+				dest := filepath.Join(repoPath, contextFileName)
+				if err := os.WriteFile(dest, b, 0o644); err != nil {
+					return nil, fmt.Errorf("tool/scaffold_project: write context file: %w", err)
+				}
+				result.ContextWritten = dest
+			}
 
 			// 2. Goals
 			for i, g := range in.Goals {

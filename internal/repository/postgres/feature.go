@@ -319,6 +319,34 @@ func (r *FeatureRepo) Move(ctx context.Context, id uuid.UUID, projectID uuid.UUI
 	return nil
 }
 
+func (r *FeatureRepo) Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.Feature, error) {
+	const q = `
+		SELECT ` + featureColumns + `
+		FROM features
+		WHERE ($1::uuid IS NULL OR project_id = $1)
+		  AND name ILIKE '%' || $2 || '%'
+		ORDER BY project_id, order_index
+		LIMIT $3 OFFSET $4`
+	rows, err := r.pool.Query(ctx, q, projectID, query, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("postgres/feature: Search: %w", err)
+	}
+	defer rows.Close()
+
+	var features []*domain.Feature
+	for rows.Next() {
+		f, err := scanFeature(rows)
+		if err != nil {
+			return nil, fmt.Errorf("postgres/feature: Search: scan: %w", err)
+		}
+		features = append(features, f)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("postgres/feature: Search: rows: %w", err)
+	}
+	return features, nil
+}
+
 func (r *FeatureRepo) BulkReorder(ctx context.Context, projectID uuid.UUID, orderedIDs []uuid.UUID) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {

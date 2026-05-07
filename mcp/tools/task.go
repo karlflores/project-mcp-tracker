@@ -254,4 +254,39 @@ func RegisterTaskTools(s *server.MCPServer, svcs Services) {
 			return resultJSON(map[string]string{"status": "ok"})
 		},
 	)
+
+	// find_tasks
+	s.AddTool(
+		mcp.NewTool("find_tasks",
+			mcp.WithDescription("Search for tasks by name substring. Omit project_id to search across all projects. Returns matching tasks with their project_id, feature_id, feature_name, and status."),
+			mcp.WithString("q",
+				mcp.Required(),
+				mcp.Description("Name substring to search for (case-insensitive)"),
+			),
+			mcp.WithString("project_id",
+				mcp.Description("Optional project UUID to restrict search to one project"),
+			),
+			mcp.WithNumber("limit",
+				mcp.Description("Max results (default 50)"),
+			),
+			mcp.WithNumber("offset",
+				mcp.Description("Pagination offset (default 0)"),
+			),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			projectID, err := getOptionalUUID(req, "project_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/find_tasks: %w", err)
+			}
+			limit := getInt(req, "limit")
+			if limit <= 0 {
+				limit = 50
+			}
+			results, err := svcs.Task.Search(ctx, projectID, getString(req, "q"), limit, getInt(req, "offset"))
+			if err != nil {
+				return nil, fmt.Errorf("tool/find_tasks: %w", err)
+			}
+			return resultJSON(results)
+		},
+	)
 }

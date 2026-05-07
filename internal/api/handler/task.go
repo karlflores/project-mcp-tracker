@@ -15,6 +15,7 @@ type taskService interface {
 	Create(ctx context.Context, featureID uuid.UUID, input domain.CreateTaskInput) (*domain.Task, error)
 	GetByID(ctx context.Context, id uuid.UUID) (*domain.Task, error)
 	ListByFeature(ctx context.Context, featureID uuid.UUID) ([]*domain.Task, error)
+	Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.TaskSearchResult, error)
 	Update(ctx context.Context, id uuid.UUID, input domain.UpdateTaskInput) (*domain.Task, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	UpdateStatus(ctx context.Context, id uuid.UUID, status domain.TaskStatus) (*domain.Task, error)
@@ -40,6 +41,7 @@ func (h *taskHandler) NestedRoutes() func(r chi.Router) {
 
 func (h *taskHandler) StandaloneRoutes() func(r chi.Router) {
 	return func(r chi.Router) {
+		r.Get("/search", h.handleSearch)
 		r.Get("/{id}", h.handleGet)
 		r.Put("/{id}", h.handleUpdate)
 		r.Delete("/{id}", h.handleDelete)
@@ -179,6 +181,30 @@ func (h *taskHandler) handleMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *taskHandler) handleSearch(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query().Get("q")
+	if q == "" {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "q is required")
+		return
+	}
+	var projectID *uuid.UUID
+	if raw := r.URL.Query().Get("project_id"); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "BAD_REQUEST", "invalid project_id")
+			return
+		}
+		projectID = &id
+	}
+	limit, offset := parsePagination(r)
+	results, err := h.svc.Search(r.Context(), projectID, q, limit, offset)
+	if err != nil {
+		mapServiceError(w, fmt.Errorf("handler/task: handleSearch: %w", err))
+		return
+	}
+	writeJSON(w, http.StatusOK, results)
 }
 
 func (h *taskHandler) handleBulkReorder(w http.ResponseWriter, r *http.Request) {

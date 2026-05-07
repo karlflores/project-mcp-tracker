@@ -26,6 +26,7 @@ type mockFeatureRepo struct {
 	updateCommitFn  func(ctx context.Context, id uuid.UUID, commitHash string) (*domain.Feature, error)
 	moveFn          func(ctx context.Context, id uuid.UUID, projectID uuid.UUID, targetIndex int) error
 	bulkReorderFn   func(ctx context.Context, projectID uuid.UUID, orderedIDs []uuid.UUID) error
+	searchFn        func(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.Feature, error)
 }
 
 func (m *mockFeatureRepo) Create(ctx context.Context, projectID uuid.UUID, input domain.CreateFeatureInput) (*domain.Feature, error) {
@@ -57,6 +58,9 @@ func (m *mockFeatureRepo) Move(ctx context.Context, id uuid.UUID, projectID uuid
 }
 func (m *mockFeatureRepo) BulkReorder(ctx context.Context, projectID uuid.UUID, orderedIDs []uuid.UUID) error {
 	return m.bulkReorderFn(ctx, projectID, orderedIDs)
+}
+func (m *mockFeatureRepo) Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.Feature, error) {
+	return m.searchFn(ctx, projectID, query, limit, offset)
 }
 
 // --- tests ---

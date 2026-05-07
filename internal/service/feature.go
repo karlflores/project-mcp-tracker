@@ -88,3 +88,14 @@ func (s *FeatureService) BulkReorder(ctx context.Context, projectID uuid.UUID, o
 	}
 	return nil
 }
+
+func (s *FeatureService) Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.Feature, error) {
+	if query == "" {
+		return nil, fmt.Errorf("service/feature: Search: query is required")
+	}
+	results, err := s.repo.Search(ctx, projectID, query, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("service/feature: Search: %w", err)
+	}
+	return results, nil
+}

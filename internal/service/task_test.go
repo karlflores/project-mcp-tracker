@@ -24,6 +24,7 @@ type mockTaskRepo struct {
 	updateStatusFn  func(ctx context.Context, id uuid.UUID, status domain.TaskStatus) (*domain.Task, error)
 	moveFn          func(ctx context.Context, id uuid.UUID, featureID uuid.UUID, targetIndex int) error
 	bulkReorderFn   func(ctx context.Context, featureID uuid.UUID, orderedIDs []uuid.UUID) error
+	searchFn        func(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.TaskSearchResult, error)
 }
 
 func (m *mockTaskRepo) Create(ctx context.Context, featureID uuid.UUID, input domain.CreateTaskInput) (*domain.Task, error) {
@@ -49,6 +50,9 @@ func (m *mockTaskRepo) Move(ctx context.Context, id uuid.UUID, featureID uuid.UU
 }
 func (m *mockTaskRepo) BulkReorder(ctx context.Context, featureID uuid.UUID, orderedIDs []uuid.UUID) error {
 	return m.bulkReorderFn(ctx, featureID, orderedIDs)
+}
+func (m *mockTaskRepo) Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.TaskSearchResult, error) {
+	return m.searchFn(ctx, projectID, query, limit, offset)
 }
 
 // --- tests ---
