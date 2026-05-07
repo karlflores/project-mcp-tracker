@@ -2,20 +2,44 @@
 
 A locally-hosted Go REST API that acts as a structured project planning database for coding agents. It stores implementation plans — broken into epics, features, and tasks — and exposes them over both a standard REST API and an MCP server so that agents (Claude, Codex, etc.) can query and update state programmatically.
 
+## What It Does
+
+Agents like Claude can use this tool to maintain a living project plan without relying on files or memory. The plan is stored in Postgres and survives across sessions. Agents can:
+
+- Scaffold an entire project hierarchy in one call (`scaffold_project`)
+- Track epics, features, tasks, user stories, and backlog items with status
+- Record architectural decisions, goals, and tech stack choices
+- Analyse the feature dependency graph for cycles, bottlenecks, and complexity
+- Detect scope conflicts — features in the same domain with no dependency edge
+- Simulate proposed dependency edges before committing them
+- Export the full plan as Markdown at any time
+
+The intended workflow is: human describes what they want to build → agent calls `scaffold_project` → agent drives implementation by reading and updating plan state as it works.
+
 ## Features
 
-- Structured project plans: projects → epics → features/phases → tasks
-- Task and feature status tracking (`not_started | in_progress | completed | failed`)
-- Git branch metadata: active working branch, feature branch, wrap commit hash
-- Backlog tracking: bugs, ideas, tech debt, questions — promotable to features
-- Codebase documentation store: architecture, coding style, patterns
-- Roadmap view: computed aggregate across epics and features
-- Full Markdown export
-- REST API (chi) + MCP server (SSE or stdio transport) from a single binary
+- **Project hierarchy**: projects → goals → epics → features → tasks → user stories
+- **Status tracking**: `not_started | in_progress | completed | failed` on features and tasks
+- **Scope field on features**: optional free-text domain tag (e.g. `auth`, `payments/db`) used to surface implicit coupling
+- **Backlog**: bugs, ideas, tech debt, questions — promotable to features
+- **Tech stack**: versioned entries with rationale, orderable
+- **Architectural decisions**: open/resolved/deferred lifecycle with outcome and rationale
+- **Project goals**: prioritised, achievable milestones
+- **Codebase documents**: architecture, coding style, patterns, any reference material
+- **Dependency graph**: directed edges between features with cycle detection, topological ordering, BFS connected components, and greedy graph colouring for independent work sets
+- **Scope conflict analysis**: identifies same-scope feature pairs with no dependency edge
+- **Proposed edge simulation**: `check_proposed_dependencies` clones the graph, injects edges, and reports cycles, depth changes, and new bottlenecks without persisting anything
+- **Complexity report**: critical nodes (in-degree ≥ 3), depth, largest component, graph colouring
+- **Roadmap view**: computed aggregate across epics and features
+- **Full Markdown export**: one call produces a complete plan document
+- **Batch creates**: `batch_create_*` tools for goals, epics, tech stack, decisions, user stories, features
+- **`scaffold_project`**: create an entire project with goals, tech stack, decisions, epics, and features in one atomic MCP call
+- **REST API** (chi) + **MCP server** (SSE or stdio) from a single binary
+- **Auto-migrations** on startup
 
 ## Requirements
 
-- Go 1.26+
+- Go 1.22+
 - PostgreSQL 16
 - Docker / Podman (optional, for containerised setup)
 
@@ -32,7 +56,7 @@ make docker-up
 curl http://localhost:8080/health
 ```
 
-The REST API is available at `http://localhost:8080/api/v1`.
+The REST API is available at `http://localhost:8080/api/v1`.  
 The MCP SSE server is available at `http://localhost:8081`.
 
 ## Quick Start (local)
@@ -40,12 +64,28 @@ The MCP SSE server is available at `http://localhost:8081`.
 ```bash
 # 1. Copy and configure env
 cp .env.example .env
-# Edit DB_URL to point at your local postgres
+# Edit DB_URL to point at your local Postgres
 
 # 2. Apply migrations and start
 make migrate-up
 make run
 ```
+
+## Connecting Claude to the MCP Server
+
+In your Claude Desktop or Claude Code MCP configuration:
+
+```json
+{
+  "mcpServers": {
+    "project-tracker": {
+      "url": "http://localhost:8081/sse"
+    }
+  }
+}
+```
+
+For stdio transport, set `MCP_TRANSPORT=stdio` and point Claude at the binary directly.
 
 ## Configuration
 
@@ -56,10 +96,11 @@ All configuration is via environment variables (see `.env.example`):
 | `DB_URL` | *(required)* | PostgreSQL connection string |
 | `PORT` | `8080` | HTTP API port |
 | `MCP_PORT` | `8081` | MCP server port (SSE transport) |
-| `LOG_LEVEL` | `info` | `debug | info | warn | error` |
-| `ENV` | `development` | `development | production` |
+| `MCP_BASE_URL` | `http://localhost:8081` | Public base URL for SSE message endpoint |
+| `MCP_TRANSPORT` | `sse` | `sse \| stdio` |
+| `LOG_LEVEL` | `info` | `debug \| info \| warn \| error` |
+| `ENV` | `development` | `development \| production` |
 | `AUTO_MIGRATE` | `true` | Run migrations on startup |
-| `MCP_TRANSPORT` | `sse` | `sse | stdio` |
 | `CORS_ALLOWED_ORIGINS` | `*` | Comma-separated allowed origins |
 
 ## Make Targets
@@ -82,23 +123,281 @@ All configuration is via environment variables (see `.env.example`):
 | `make docker-clean` | Stop services and remove volumes |
 | `make clean` | Remove build artifacts |
 
+## MCP Tools
+
+Tools are organized by category. All tools are callable from any MCP-compatible agent.
+
+### Project & Scaffold
+
+| Tool | Description |
+|---|---|
+| `scaffold_project` | Create a full project hierarchy (goals, tech stack, decisions, epics, features) in one call |
+| `list_projects` | List all projects with optional status filter |
+| `get_project` | Get a single project by ID |
+| `get_roadmap` | Get the computed roadmap view for a project |
+| `export_project` | Export the full project plan as Markdown |
+| `get_working_branch` | Get the active git branch for a project |
+| `set_working_branch` | Update the active git branch |
+
+### Goals
+
+| Tool | Description |
+|---|---|
+| `list_goals` | List all goals for a project |
+| `mark_goal_achieved` | Mark a goal as achieved |
+| `batch_create_goals` | Create multiple goals in one call |
+
+### Tech Stack
+
+| Tool | Description |
+|---|---|
+| `list_tech_stack` | List tech stack entries for a project |
+| `batch_create_tech_stack` | Create multiple tech stack entries in one call |
+
+### Decisions
+
+| Tool | Description |
+|---|---|
+| `list_decisions` | List architectural decisions for a project |
+| `resolve_decision` | Mark a decision as resolved with outcome and rationale |
+| `defer_decision` | Defer a decision with a reason |
+| `batch_create_decisions` | Create multiple decisions in one call |
+
+### Epics
+
+| Tool | Description |
+|---|---|
+| `list_epics` | List epics for a project |
+| `move_epic` | Move an epic to a different position |
+| `reorder_epics` | Reorder all epics at once |
+| `batch_create_epics` | Create multiple epics in one call |
+
+### Features
+
+| Tool | Description |
+|---|---|
+| `get_feature` | Get a single feature by ID |
+| `list_features` | List features for a project (optionally filtered by epic) |
+| `create_feature` | Create a feature with optional scope tag |
+| `update_feature` | Update a feature's fields including scope |
+| `update_feature_status` | Update feature status |
+| `link_branch` | Set the git branch for a feature |
+| `set_commit` | Record the wrap commit hash for a feature |
+| `move_feature` | Move a feature to a different epic |
+| `reorder_features` | Reorder features within an epic |
+| `batch_create_features` | Create multiple features in one call |
+
+### Tasks
+
+| Tool | Description |
+|---|---|
+| `get_task` | Get a single task by ID |
+| `list_tasks` | List tasks for a feature |
+| `update_task_status` | Update task status |
+| `move_task` | Move a task to a different feature |
+| `reorder_tasks` | Reorder tasks within a feature |
+
+### User Stories
+
+| Tool | Description |
+|---|---|
+| `list_user_stories` | List user stories for a feature |
+| `batch_create_user_stories` | Create multiple user stories in one call |
+
+### Backlog
+
+| Tool | Description |
+|---|---|
+| `list_backlog` | List backlog items for a project |
+| `add_backlog_item` | Add a bug, idea, tech debt, or question to the backlog |
+| `update_backlog_status` | Update backlog item status |
+| `promote_backlog_to_feature` | Promote a backlog item into a proper feature |
+
+### Documents
+
+| Tool | Description |
+|---|---|
+| `list_documents` | List documents for a project |
+| `get_document` | Get a document by ID |
+| `search_documents` | Full-text search across project documents |
+
+### Dependency Graph
+
+| Tool | Description |
+|---|---|
+| `get_dependency_graph` | Get the full feature dependency graph with topology |
+| `add_dependency` | Add a directed dependency edge between features |
+| `remove_dependency` | Remove a dependency edge |
+| `get_complexity_report` | Analyse the graph: critical nodes, depth, components, colouring |
+| `get_independent_sets` | Get groups of features that can be worked on in parallel |
+| `check_proposed_dependencies` | Simulate proposed edges — reports cycles, depth changes, new bottlenecks |
+| `get_scope_conflicts` | Find same-scope features with no dependency edge (implicit coupling) |
+
+### Gaps
+
+| Tool | Description |
+|---|---|
+| `list_gaps` | List identified gaps/risks for a project |
+| `add_gap` | Record a gap or risk with severity |
+| `update_gap` | Update a gap's details |
+| `resolve_gap` | Mark a gap as resolved |
+
 ## REST API
 
 Base path: `/api/v1`
 
-| Resource | Endpoints |
-|---|---|
-| Projects | `POST /projects`, `GET /projects`, `GET /projects/{id}`, `PUT /projects/{id}`, `DELETE /projects/{id}`, `PATCH /projects/{id}/status`, `PATCH /projects/{id}/working-branch` |
-| Roadmap | `GET /projects/{id}/roadmap` |
-| Export | `GET /projects/{id}/export` |
-| Goals | `POST /projects/{id}/goals`, `GET /projects/{id}/goals`, `GET /goals/{id}`, `PUT /goals/{id}`, `DELETE /goals/{id}`, `PATCH /goals/{id}/achieved`, `PATCH /goals/{id}/reorder`, `PUT /projects/{id}/goals/order` |
-| Tech Stack | `POST /projects/{id}/techstack`, `GET /projects/{id}/techstack`, `GET /techstack/{id}`, `PUT /techstack/{id}`, `DELETE /techstack/{id}`, `PATCH /techstack/{id}/reorder`, `PUT /projects/{id}/techstack/order` |
-| Decisions | `POST /projects/{id}/decisions`, `GET /projects/{id}/decisions`, `GET /decisions/{id}`, `PUT /decisions/{id}`, `DELETE /decisions/{id}`, `PATCH /decisions/{id}/resolve`, `PATCH /decisions/{id}/defer`, `PATCH /decisions/{id}/reopen` |
-| Epics | `POST /projects/{id}/epics`, `GET /projects/{id}/epics`, `GET /epics/{id}`, `PUT /epics/{id}`, `DELETE /epics/{id}`, `PATCH /epics/{id}/reorder`, `PUT /projects/{id}/epics/order` |
-| Features | `POST /projects/{id}/features`, `GET /projects/{id}/features`, `GET /features/{id}`, `PUT /features/{id}`, `DELETE /features/{id}`, `PATCH /features/{id}/status`, `PATCH /features/{id}/branch`, `PATCH /features/{id}/commit`, `PATCH /features/{id}/reorder`, `PUT /projects/{id}/features/order` |
-| Tasks | `POST /features/{id}/tasks`, `GET /features/{id}/tasks`, `GET /tasks/{id}`, `PUT /tasks/{id}`, `DELETE /tasks/{id}`, `PATCH /tasks/{id}/status`, `PATCH /tasks/{id}/reorder`, `PUT /features/{id}/tasks/order` |
-| Backlog | `POST /projects/{id}/backlog`, `GET /projects/{id}/backlog`, `GET /backlog/{id}`, `PUT /backlog/{id}`, `DELETE /backlog/{id}`, `PATCH /backlog/{id}/status`, `POST /backlog/{id}/promote` |
-| Documents | `POST /projects/{id}/documents`, `GET /projects/{id}/documents`, `GET /documents/{id}`, `PUT /documents/{id}`, `DELETE /documents/{id}` |
+### Projects
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/projects` | Create a project |
+| `GET` | `/projects` | List projects (filter by `?status=`) |
+| `GET` | `/projects/{id}` | Get a project |
+| `PUT` | `/projects/{id}` | Update a project |
+| `DELETE` | `/projects/{id}` | Delete a project |
+| `PATCH` | `/projects/{id}/status` | Update project status |
+| `PATCH` | `/projects/{id}/working-branch` | Set active git branch |
+| `GET` | `/projects/{id}/roadmap` | Get roadmap view |
+| `GET` | `/projects/{id}/export` | Export project as Markdown |
+
+### Goals
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/projects/{id}/goals` | Create a goal |
+| `GET` | `/projects/{id}/goals` | List goals |
+| `GET` | `/goals/{id}` | Get a goal |
+| `PUT` | `/goals/{id}` | Update a goal |
+| `DELETE` | `/goals/{id}` | Delete a goal |
+| `PATCH` | `/goals/{id}/achieved` | Mark achieved |
+| `PATCH` | `/goals/{id}/reorder` | Move to position |
+| `PUT` | `/projects/{id}/goals/order` | Bulk reorder |
+
+### Tech Stack
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/projects/{id}/techstack` | Add a tech stack entry |
+| `GET` | `/projects/{id}/techstack` | List tech stack |
+| `GET` | `/techstack/{id}` | Get an entry |
+| `PUT` | `/techstack/{id}` | Update an entry |
+| `DELETE` | `/techstack/{id}` | Delete an entry |
+| `PATCH` | `/techstack/{id}/reorder` | Move to position |
+| `PUT` | `/projects/{id}/techstack/order` | Bulk reorder |
+
+### Decisions
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/projects/{id}/decisions` | Create a decision |
+| `GET` | `/projects/{id}/decisions` | List decisions |
+| `GET` | `/decisions/{id}` | Get a decision |
+| `PUT` | `/decisions/{id}` | Update a decision |
+| `DELETE` | `/decisions/{id}` | Delete a decision |
+| `PATCH` | `/decisions/{id}/resolve` | Resolve with outcome |
+| `PATCH` | `/decisions/{id}/defer` | Defer with reason |
+| `PATCH` | `/decisions/{id}/reopen` | Reopen |
+
+### Epics
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/projects/{id}/epics` | Create an epic |
+| `GET` | `/projects/{id}/epics` | List epics |
+| `GET` | `/epics/{id}` | Get an epic |
+| `PUT` | `/epics/{id}` | Update an epic |
+| `DELETE` | `/epics/{id}` | Delete an epic |
+| `PATCH` | `/epics/{id}/reorder` | Move to position |
+| `PUT` | `/projects/{id}/epics/order` | Bulk reorder |
+
+### Features
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/projects/{id}/features` | Create a feature |
+| `GET` | `/projects/{id}/features` | List features |
+| `GET` | `/features/{id}` | Get a feature |
+| `PUT` | `/features/{id}` | Update a feature |
+| `DELETE` | `/features/{id}` | Delete a feature |
+| `PATCH` | `/features/{id}/status` | Update status |
+| `PATCH` | `/features/{id}/branch` | Set git branch |
+| `PATCH` | `/features/{id}/commit` | Record wrap commit |
+| `PATCH` | `/features/{id}/reorder` | Move to position |
+| `PUT` | `/projects/{id}/features/order` | Bulk reorder |
+
+### Tasks
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/features/{id}/tasks` | Create a task |
+| `GET` | `/features/{id}/tasks` | List tasks |
+| `GET` | `/tasks/{id}` | Get a task |
+| `PUT` | `/tasks/{id}` | Update a task |
+| `DELETE` | `/tasks/{id}` | Delete a task |
+| `PATCH` | `/tasks/{id}/status` | Update status |
+| `PATCH` | `/tasks/{id}/reorder` | Move to position |
+| `PUT` | `/features/{id}/tasks/order` | Bulk reorder |
+
+### User Stories
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/features/{id}/userstories` | Create a user story |
+| `GET` | `/features/{id}/userstories` | List user stories |
+| `GET` | `/userstories/{id}` | Get a user story |
+| `PUT` | `/userstories/{id}` | Update a user story |
+| `DELETE` | `/userstories/{id}` | Delete a user story |
+
+### Backlog
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/projects/{id}/backlog` | Add a backlog item |
+| `GET` | `/projects/{id}/backlog` | List backlog |
+| `GET` | `/backlog/{id}` | Get an item |
+| `PUT` | `/backlog/{id}` | Update an item |
+| `DELETE` | `/backlog/{id}` | Delete an item |
+| `PATCH` | `/backlog/{id}/status` | Update status |
+| `POST` | `/backlog/{id}/promote` | Promote to feature |
+
+### Documents
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/projects/{id}/documents` | Create a document |
+| `GET` | `/projects/{id}/documents` | List documents |
+| `GET` | `/documents/{id}` | Get a document |
+| `PUT` | `/documents/{id}` | Update a document |
+| `DELETE` | `/documents/{id}` | Delete a document |
+
+### Dependency Graph
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/projects/{id}/graph` | Get dependency graph |
+| `POST` | `/projects/{id}/graph/edges` | Add a dependency edge |
+| `DELETE` | `/projects/{id}/graph/edges` | Remove a dependency edge |
+| `GET` | `/projects/{id}/graph/complexity` | Get complexity report |
+| `GET` | `/projects/{id}/graph/independent-sets` | Get parallel work sets |
+| `POST` | `/projects/{id}/graph/check` | Simulate proposed edges |
+| `GET` | `/projects/{id}/graph/scope-conflicts` | Get scope conflict pairs |
+
+### Gaps
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/projects/{id}/gaps` | Record a gap or risk |
+| `GET` | `/projects/{id}/gaps` | List gaps |
+| `GET` | `/gaps/{id}` | Get a gap |
+| `PUT` | `/gaps/{id}` | Update a gap |
+| `DELETE` | `/gaps/{id}` | Delete a gap |
+| `PATCH` | `/gaps/{id}/resolve` | Resolve a gap |
+
+### Health
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/health` | Returns `{"status":"ok","db":"ok"}` |
 
 All responses use a consistent envelope:
 
@@ -107,11 +406,13 @@ All responses use a consistent envelope:
 { "data": null, "error": { "code": "NOT_FOUND", "message": "..." } }
 ```
 
-## MCP Tools
+## Importing an Existing Plan
 
-The MCP server exposes the following tools to agents:
+There is no parser-based import endpoint. Instead, give Claude (or another agent) access to this MCP server and include this in your system prompt:
 
-`list_projects`, `get_project`, `get_roadmap`, `get_working_branch`, `set_working_branch`, `list_goals`, `mark_goal_achieved`, `list_tech_stack`, `list_decisions`, `resolve_decision`, `defer_decision`, `move_epic`, `reorder_epics`, `get_feature`, `list_features`, `update_feature_status`, `link_branch`, `set_commit`, `move_feature`, `reorder_features`, `get_task`, `list_tasks`, `update_task_status`, `move_task`, `reorder_tasks`, `list_backlog`, `add_backlog_item`, `update_backlog_status`, `promote_backlog_to_feature`, `list_documents`, `get_document`, `search_documents`, `export_project`
+> "Read the attached project plan. Use `scaffold_project` to create the project hierarchy, then fill in remaining details using the batch create tools (`batch_create_goals`, `batch_create_epics`, `batch_create_features`, etc.) and the dependency tools to wire up edges."
+
+The agent-native approach handles non-standard markdown formats, ambiguous status fields, and edge cases far better than any heuristic parser.
 
 ## Integration Tests
 
@@ -122,17 +423,23 @@ export TEST_DB_URL=postgres://user:pass@localhost:5432/testdb?sslmode=disable
 make test-integration
 ```
 
+Tests run all repository operations against a real database and roll back after each test via subtransactions.
+
 ## Architecture
 
 ```
-cmd/api/          — binary entrypoint (wires config → db → services → router + mcp)
+cmd/api/          — binary entrypoint (wires config → db → repos → services → router + mcp)
 cmd/migrate/      — standalone migration runner
 internal/
   config/         — env-var config struct
-  domain/         — pure Go types, no dependencies
-  repository/     — interfaces + postgres implementations
+  domain/         — pure Go types, no framework dependencies
+  repository/     — interfaces + postgres implementations (pgx/v5)
   service/        — business logic, depends on repository interfaces only
-  api/            — chi router, middleware, handlers
-mcp/              — MCP server and tool registrations
-migrations/       — SQL migration files (embedded in binary)
+  api/            — chi router, middleware, handlers, response envelope
+mcp/
+  server.go       — MCP server init and transport selection
+  tools/          — one file per domain area, tool registrations
+migrations/       — SQL files embedded in the binary via go:embed
 ```
+
+Dependencies: `pgx/v5`, `chi`, `mark3labs/mcp-go`, `golang-migrate`, `google/uuid`, `stretchr/testify`.
