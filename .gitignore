@@ -61,5 +61,6 @@ $RECYCLE.BIN/
 .claude/*
 .claude
 .claude/*.json
+PROMPTS.md
 
 *.txt
