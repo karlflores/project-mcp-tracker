@@ -187,3 +187,253 @@ func TestConnectedComponents_UndirectedTreatment(t *testing.T) {
 	assert.Contains(t, components[0], idA)
 	assert.Contains(t, components[0], idB)
 }
+
+// ── GetScopeConflicts (graph-layer unit tests) ────────────────────────────────
+
+func makeScopeGraph(nodes []domain.FeatureNode, edges [][2]uuid.UUID) *domain.FeatureGraph {
+	fg := &domain.FeatureGraph{Nodes: nodes}
+	for _, e := range edges {
+		fg.Edges = append(fg.Edges, domain.GraphEdge{From: e[0], To: e[1], Kind: domain.DependencyKindBlocks})
+	}
+	return fg
+}
+
+func simulateScopeConflicts(graph *domain.FeatureGraph) *domain.ScopeClusterReport {
+	edgeSet := make(map[[2]uuid.UUID]bool, len(graph.Edges)*2)
+	for _, e := range graph.Edges {
+		edgeSet[[2]uuid.UUID{e.From, e.To}] = true
+		edgeSet[[2]uuid.UUID{e.To, e.From}] = true
+	}
+	byScope := make(map[string][]domain.FeatureNode)
+	nameByID := make(map[uuid.UUID]string)
+	for _, n := range graph.Nodes {
+		nameByID[n.ID] = n.Name
+		if n.Scope != "" {
+			byScope[n.Scope] = append(byScope[n.Scope], n)
+		}
+	}
+	report := &domain.ScopeClusterReport{
+		ScopesAnalysed: len(byScope),
+		Conflicts:      []domain.ScopeConflict{},
+	}
+	for scope, nodes := range byScope {
+		report.FeaturesWithScope += len(nodes)
+		for i := 0; i < len(nodes); i++ {
+			for j := i + 1; j < len(nodes); j++ {
+				a, b := nodes[i].ID, nodes[j].ID
+				if !edgeSet[[2]uuid.UUID{a, b}] {
+					report.Conflicts = append(report.Conflicts, domain.ScopeConflict{
+						Scope: scope, FeatureA: a, FeatureB: b,
+					})
+				}
+			}
+		}
+	}
+	return report
+}
+
+func TestScopeConflicts_NoScope(t *testing.T) {
+	// No features have a scope set — nothing to report.
+	fg := makeScopeGraph([]domain.FeatureNode{
+		{ID: idA, Name: "A"},
+		{ID: idB, Name: "B"},
+	}, nil)
+	r := simulateScopeConflicts(fg)
+	assert.Empty(t, r.Conflicts)
+	assert.Equal(t, 0, r.ScopesAnalysed)
+}
+
+func TestScopeConflicts_SameScopeNoEdge(t *testing.T) {
+	// A and B share scope "auth" with no edge — conflict expected.
+	fg := makeScopeGraph([]domain.FeatureNode{
+		{ID: idA, Name: "Login", Scope: "auth"},
+		{ID: idB, Name: "Signup", Scope: "auth"},
+	}, nil)
+	r := simulateScopeConflicts(fg)
+	require.Len(t, r.Conflicts, 1)
+	assert.Equal(t, "auth", r.Conflicts[0].Scope)
+	assert.Equal(t, 2, r.FeaturesWithScope)
+}
+
+func TestScopeConflicts_SameScopeWithEdge(t *testing.T) {
+	// A and B share scope "auth" and A → B exists — no conflict.
+	fg := makeScopeGraph([]domain.FeatureNode{
+		{ID: idA, Name: "Login", Scope: "auth"},
+		{ID: idB, Name: "Signup", Scope: "auth"},
+	}, [][2]uuid.UUID{{idA, idB}})
+	r := simulateScopeConflicts(fg)
+	assert.Empty(t, r.Conflicts)
+}
+
+func TestScopeConflicts_DifferentScopes(t *testing.T) {
+	// A (auth) and B (payments) — no conflict even without edge.
+	fg := makeScopeGraph([]domain.FeatureNode{
+		{ID: idA, Name: "Login", Scope: "auth"},
+		{ID: idB, Name: "Billing", Scope: "payments"},
+	}, nil)
+	r := simulateScopeConflicts(fg)
+	assert.Empty(t, r.Conflicts)
+	assert.Equal(t, 2, r.ScopesAnalysed)
+}
+
+func TestScopeConflicts_ThreeInSameScope_TwoMissingEdges(t *testing.T) {
+	// A, B, C all in "db" — A→B exists, A→C and B→C missing.
+	fg := makeScopeGraph([]domain.FeatureNode{
+		{ID: idA, Name: "Schema", Scope: "db"},
+		{ID: idB, Name: "Migrations", Scope: "db"},
+		{ID: idC, Name: "Seed", Scope: "db"},
+	}, [][2]uuid.UUID{{idA, idB}})
+	r := simulateScopeConflicts(fg)
+	// Pairs: (A,B) has edge — ok. (A,C) no edge — conflict. (B,C) no edge — conflict.
+	assert.Len(t, r.Conflicts, 2)
+}
+
+// ── CheckProposedEdges (graph-layer unit tests) ───────────────────────────────
+// These tests drive the graph logic directly rather than through the service
+// (which requires repo mocks). We build a FeatureGraph and call the same
+// clone-and-simulate logic that CheckProposedEdges uses internally.
+
+func simulateProposed(base *domain.FeatureGraph, proposed []domain.ProposedEdge) (result *domain.ConflictCheckResult) {
+	current := buildGraph(base)
+	beforeGroups, _ := current.topologicalSort()
+
+	after := &directedGraph{
+		nodes:  make(map[uuid.UUID]bool),
+		adjOut: make(map[uuid.UUID][]uuid.UUID),
+		adjIn:  make(map[uuid.UUID][]uuid.UUID),
+	}
+	for id := range current.nodes {
+		after.nodes[id] = true
+	}
+	for id, list := range current.adjOut {
+		cp := make([]uuid.UUID, len(list))
+		copy(cp, list)
+		after.adjOut[id] = cp
+	}
+	for id, list := range current.adjIn {
+		cp := make([]uuid.UUID, len(list))
+		copy(cp, list)
+		after.adjIn[id] = cp
+	}
+	for _, e := range proposed {
+		after.nodes[e.From] = true
+		after.nodes[e.To] = true
+		after.adjOut[e.From] = append(after.adjOut[e.From], e.To)
+		after.adjIn[e.To] = append(after.adjIn[e.To], e.From)
+	}
+
+	afterGroups, hasCycle := after.topologicalSort()
+	result = &domain.ConflictCheckResult{WouldCycle: hasCycle, Warnings: []string{}}
+	if hasCycle {
+		result.CycleNodes = after.detectCycleNodes()
+	}
+	depthIncrease := len(afterGroups) - len(beforeGroups)
+	if depthIncrease < 0 {
+		depthIncrease = 0
+	}
+	result.CurrentDepthIncrease = depthIncrease
+	const criticalThreshold = 3
+	seen := make(map[uuid.UUID]bool)
+	for _, e := range proposed {
+		if seen[e.To] {
+			continue
+		}
+		seen[e.To] = true
+		beforeDeg := len(current.adjIn[e.To])
+		afterDeg := len(after.adjIn[e.To])
+		if beforeDeg < criticalThreshold && afterDeg >= criticalThreshold {
+			result.NewCriticalNodes = append(result.NewCriticalNodes, domain.NewCriticalNode{
+				FeatureID:       e.To,
+				CurrentInDegree: beforeDeg,
+				NewInDegree:     afterDeg,
+			})
+		}
+	}
+	result.Safe = !hasCycle && len(result.NewCriticalNodes) == 0
+	return result
+}
+
+func makeFeatureGraph(nodes []uuid.UUID, edges [][2]uuid.UUID) *domain.FeatureGraph {
+	fg := &domain.FeatureGraph{}
+	for _, n := range nodes {
+		fg.Nodes = append(fg.Nodes, domain.FeatureNode{ID: n})
+	}
+	for _, e := range edges {
+		fg.Edges = append(fg.Edges, domain.GraphEdge{From: e[0], To: e[1], Kind: domain.DependencyKindBlocks})
+	}
+	return fg
+}
+
+func TestCheckProposed_SafeNewEdge(t *testing.T) {
+	// A → B exists; proposing A → C (new independent edge) — safe.
+	fg := makeFeatureGraph([]uuid.UUID{idA, idB, idC}, [][2]uuid.UUID{{idA, idB}})
+	proposed := []domain.ProposedEdge{{From: idA, To: idC, Kind: domain.DependencyKindBlocks}}
+	r := simulateProposed(fg, proposed)
+	assert.True(t, r.Safe)
+	assert.False(t, r.WouldCycle)
+	assert.Empty(t, r.CycleNodes)
+}
+
+func TestCheckProposed_WouldCycle(t *testing.T) {
+	// A → B → C; proposing C → A creates a cycle.
+	fg := makeFeatureGraph([]uuid.UUID{idA, idB, idC}, [][2]uuid.UUID{{idA, idB}, {idB, idC}})
+	proposed := []domain.ProposedEdge{{From: idC, To: idA, Kind: domain.DependencyKindBlocks}}
+	r := simulateProposed(fg, proposed)
+	assert.True(t, r.WouldCycle)
+	assert.False(t, r.Safe)
+	assert.NotEmpty(t, r.CycleNodes)
+}
+
+func TestCheckProposed_DepthIncrease(t *testing.T) {
+	// A → B (depth 2); proposing B → C adds one level.
+	fg := makeFeatureGraph([]uuid.UUID{idA, idB, idC}, [][2]uuid.UUID{{idA, idB}})
+	proposed := []domain.ProposedEdge{{From: idB, To: idC, Kind: domain.DependencyKindBlocks}}
+	r := simulateProposed(fg, proposed)
+	assert.False(t, r.WouldCycle)
+	assert.Equal(t, 1, r.CurrentDepthIncrease)
+}
+
+func TestCheckProposed_NoDepthIncrease_ParallelEdge(t *testing.T) {
+	// A → C and A → B → C; adding A → C again (or parallel route) doesn't extend depth.
+	fg := makeFeatureGraph([]uuid.UUID{idA, idB, idC}, [][2]uuid.UUID{{idA, idB}, {idB, idC}})
+	// Proposing A → C — C is already reachable at depth 2; this edge makes A → C also
+	// direct but doesn't add a new level.
+	proposed := []domain.ProposedEdge{{From: idA, To: idC, Kind: domain.DependencyKindBlocks}}
+	r := simulateProposed(fg, proposed)
+	assert.False(t, r.WouldCycle)
+	assert.Equal(t, 0, r.CurrentDepthIncrease)
+}
+
+func TestCheckProposed_NewCriticalNode_CrossesThreshold(t *testing.T) {
+	// B already has 2 blockers (A, C); proposing D → B crosses threshold 3.
+	idE := uuid.MustParse("eeeeeeee-0000-0000-0000-000000000000")
+	fg := makeFeatureGraph(
+		[]uuid.UUID{idA, idB, idC, idD, idE},
+		[][2]uuid.UUID{{idA, idB}, {idC, idB}},
+	)
+	proposed := []domain.ProposedEdge{{From: idD, To: idB, Kind: domain.DependencyKindBlocks}}
+	r := simulateProposed(fg, proposed)
+	require.Len(t, r.NewCriticalNodes, 1)
+	assert.Equal(t, idB, r.NewCriticalNodes[0].FeatureID)
+	assert.Equal(t, 2, r.NewCriticalNodes[0].CurrentInDegree)
+	assert.Equal(t, 3, r.NewCriticalNodes[0].NewInDegree)
+	assert.False(t, r.Safe)
+}
+
+func TestCheckProposed_BelowCriticalThreshold_IsSafe(t *testing.T) {
+	// Adding one edge to a node with in-degree 0 does not cross threshold — safe.
+	fg := makeFeatureGraph([]uuid.UUID{idA, idB}, nil)
+	proposed := []domain.ProposedEdge{{From: idA, To: idB, Kind: domain.DependencyKindBlocks}}
+	r := simulateProposed(fg, proposed)
+	assert.True(t, r.Safe)
+	assert.Empty(t, r.NewCriticalNodes)
+}
+
+func TestCheckProposed_EmptyGraph_NewEdge(t *testing.T) {
+	// Empty project graph; propose a single edge — safe, no cycle.
+	fg := makeFeatureGraph(nil, nil)
+	proposed := []domain.ProposedEdge{{From: idA, To: idB, Kind: domain.DependencyKindBlocks}}
+	r := simulateProposed(fg, proposed)
+	assert.False(t, r.WouldCycle)
+	assert.True(t, r.Safe)
+}

@@ -748,8 +748,16 @@ Explicit, typed dependency links between features and between tasks. A graph ser
 |---|-----|------|----------|--------|
 | G1 | No "can I start this?" endpoint — agents must load full graph and reason | dependency | high | resolved (Phase 11) |
 | G2 | Dependency graph ignores feature status — completed blockers still appear as blockers | dependency | high | resolved (Phase 11) |
-| G3 | No conflict-detection endpoint for inserting a new feature (would it create cycles or block critical paths?) | scope | medium | open |
-| G4 | Scope-field missing on features — implicit coupling (same module/table) is invisible to the graph | technical | medium | open (10.13) |
+| G3 | No conflict-detection endpoint for inserting a new feature (would it create cycles or block critical paths?) | scope | medium | resolved — `POST /projects/{id}/graph/check` + `check_proposed_dependencies` MCP tool |
+| G4 | Scope-field missing on features — implicit coupling (same module/table) is invisible to the graph | technical | medium | resolved — `scope` column on features; `GET /projects/{id}/graph/scope-conflicts` + `get_scope_conflicts` MCP tool |
+| G5 | No atomic project-init — creating a project requires 5–8 serial tool calls with no rollback if one fails | process | high | resolved — use `scaffold_project` |
+| G6 | No `batch_create_user_stories` — inconsistent with batch_create_features / batch_create_tasks | scope | medium | resolved — `batch_create_user_stories` added |
+| G7 | No batch create for goals, tech stack entries, decisions, epics — scoping requires many serial round-trips | process | high | resolved — `batch_create_goals/epics/decisions/tech_stack` added |
+| G8 | `create_decision` / `update_decision` lose structure — options[], outcome, status dropped from MCP tool | technical | high | resolved — outcome + rationale exposed; auto-resolves if outcome set |
+| G9 | No "scaffold project from outline" tool — bootstrapping a full project plan takes 20+ tool calls | process | critical | resolved — `scaffold_project` tool added |
+| G10 | Export is read-only — agent can read PLAN.md export but cannot import/bootstrap a project from one | scope | medium | won't implement — agent reads the markdown and calls scaffold_project/batch tools directly; parser-based import is fragile and redundant |
+| G11 | No search/find tools — list_features requires project_id; cross-project or name-based lookup is N+1 | technical | low | open |
+| G12 | No `update_gap` link fields in MCP — agent can create a gap but cannot later link it to a feature/task | process | medium | resolved — link fields already present in `update_gap` |
 
 **Tasks:**
 - [x] **11.1** — `GetFeatureReadiness` service method: lists incomplete blockers, returns `ready` bool
@@ -763,8 +771,25 @@ Explicit, typed dependency links between features and between tasks. A graph ser
 - [x] **11.9** — MCP tools: `create_gap`, `list_gaps`, `get_gap`, `update_gap`, `delete_gap`, `acknowledge_gap`, `resolve_gap`
 - [x] **11.10** — OpenAPI schemas and paths for gaps
 - [x] **11.11** — Smoke test coverage for feature readiness and gap lifecycle
-- [ ] **11.12** — (Future) `POST /projects/{id}/graph/conflict-check` — given a proposed new feature + dep edges, detect whether it would create cycles or block critical-path features (addresses G3)
+- [x] **11.12** — `POST /projects/{id}/graph/check` + `check_proposed_dependencies` MCP tool — simulates proposed edges, reports cycles, depth increase, new bottlenecks (addresses G3)
 - [ ] **11.13** — (Future) `scope` array field on features for implicit coupling detection (addresses G4)
+
+---
+
+### Phase 12 — MCP Tool Completeness & Agent Scoping
+
+Fix structural gaps in the MCP tool layer that block agents from efficiently scoping and initialising projects. Prioritised by impact on the scoping workflow.
+
+**Tasks:**
+- [x] **12.1** — Fix `mcp.WithArray` missing `mcp.WithStringItems()` causing "Unhandled node type: array" (G5 adjacent — affects reorder tools)
+- [x] **12.2** — Add missing CRUD tools: `create/update/delete_project`, `create/update/delete_goal`, `create/update/delete_tech_stack_entry`, `create/update/delete_decision`, `create/update/delete/get/list_epic`, `create/update/delete_feature`, `create/update/delete_task`
+- [x] **12.3** — Add `batch_create_features` and `batch_create_tasks` tools (accepts JSON array string)
+- [x] **12.4** — Fix `create_decision` / `update_decision` to expose `outcome` and `rationale`; auto-calls `Resolve()` when outcome provided (G8)
+- [x] **12.5** — Add `batch_create_goals`, `batch_create_tech_stack`, `batch_create_decisions`, `batch_create_epics`, `batch_create_user_stories` (G6, G7)
+- [x] **12.6** — Add `scaffold_project` tool: single JSON call creates project + goals + tech stack + decisions + epics + features; returns all IDs (G9)
+- [x] **12.7** — `update_gap` already exposes link fields (`feature_id`, `task_id`, `user_story_id`, `epic_id`) in MCP tool (G12)
+- [ ] **12.8** — (Future) Read-only search: `find_features_by_name`, `find_tasks_by_name` across a project (G11)
+- [ ] **12.9** — (Future) Project import from PLAN.md-style markdown export (G10)
 
 ---
 

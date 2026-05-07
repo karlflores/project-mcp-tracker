@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -12,6 +13,115 @@ import (
 
 // RegisterTaskTools registers task-related MCP tools.
 func RegisterTaskTools(s *server.MCPServer, svcs Services) {
+	// create_task
+	s.AddTool(
+		mcp.NewTool("create_task",
+			mcp.WithDescription("Create a new task for a feature"),
+			mcp.WithString("feature_id", mcp.Required(), mcp.Description("Feature UUID")),
+			mcp.WithString("name", mcp.Required(), mcp.Description("Task name")),
+			mcp.WithString("description", mcp.Description("Task description")),
+			mcp.WithString("user_story_id", mcp.Description("Optional user story UUID to link")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			featureID, err := getUUID(req, "feature_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/create_task: %w", err)
+			}
+			userStoryID, err := getOptionalUUID(req, "user_story_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/create_task: %w", err)
+			}
+			in := domain.CreateTaskInput{
+				UserStoryID: userStoryID,
+				Name:        getString(req, "name"),
+				Description: getString(req, "description"),
+			}
+			t, err := svcs.Task.Create(ctx, featureID, in)
+			if err != nil {
+				return nil, fmt.Errorf("tool/create_task: %w", err)
+			}
+			return resultJSON(t)
+		},
+	)
+
+	// update_task
+	s.AddTool(
+		mcp.NewTool("update_task",
+			mcp.WithDescription("Update a task's fields"),
+			mcp.WithString("task_id", mcp.Required(), mcp.Description("Task UUID")),
+			mcp.WithString("name", mcp.Required(), mcp.Description("Task name")),
+			mcp.WithString("description", mcp.Description("Task description")),
+			mcp.WithString("user_story_id", mcp.Description("Optional user story UUID")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			id, err := getUUID(req, "task_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/update_task: %w", err)
+			}
+			userStoryID, err := getOptionalUUID(req, "user_story_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/update_task: %w", err)
+			}
+			in := domain.UpdateTaskInput{
+				UserStoryID: userStoryID,
+				Name:        getString(req, "name"),
+				Description: getString(req, "description"),
+			}
+			t, err := svcs.Task.Update(ctx, id, in)
+			if err != nil {
+				return nil, fmt.Errorf("tool/update_task: %w", err)
+			}
+			return resultJSON(t)
+		},
+	)
+
+	// delete_task
+	s.AddTool(
+		mcp.NewTool("delete_task",
+			mcp.WithDescription("Delete a task by ID"),
+			mcp.WithString("task_id", mcp.Required(), mcp.Description("Task UUID")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			id, err := getUUID(req, "task_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/delete_task: %w", err)
+			}
+			if err := svcs.Task.Delete(ctx, id); err != nil {
+				return nil, fmt.Errorf("tool/delete_task: %w", err)
+			}
+			return mcp.NewToolResultText("task deleted"), nil
+		},
+	)
+
+	// batch_create_tasks
+	s.AddTool(
+		mcp.NewTool("batch_create_tasks",
+			mcp.WithDescription("Create multiple tasks at once for a feature. Accepts a JSON array of task objects."),
+			mcp.WithString("feature_id", mcp.Required(), mcp.Description("Feature UUID")),
+			mcp.WithString("tasks_json", mcp.Required(), mcp.Description("JSON array of task objects, each with name, description, user_story_id")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			featureID, err := getUUID(req, "feature_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/batch_create_tasks: %w", err)
+			}
+			raw := getString(req, "tasks_json")
+			var inputs []domain.CreateTaskInput
+			if err := json.Unmarshal([]byte(raw), &inputs); err != nil {
+				return nil, fmt.Errorf("tool/batch_create_tasks: invalid tasks_json: %w", err)
+			}
+			results := make([]*domain.Task, 0, len(inputs))
+			for i, in := range inputs {
+				t, err := svcs.Task.Create(ctx, featureID, in)
+				if err != nil {
+					return nil, fmt.Errorf("tool/batch_create_tasks: item %d: %w", i, err)
+				}
+				results = append(results, t)
+			}
+			return resultJSON(results)
+		},
+	)
+
 	// get_task
 	s.AddTool(
 		mcp.NewTool("get_task",
@@ -125,6 +235,7 @@ func RegisterTaskTools(s *server.MCPServer, svcs Services) {
 			mcp.WithArray("ids",
 				mcp.Required(),
 				mcp.Description("Ordered list of task UUIDs"),
+				mcp.WithStringItems(),
 			),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {

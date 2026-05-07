@@ -31,6 +31,7 @@ services:
       DB_URL:                 postgres://mcp_tracker:secret@postgres:5432/mcp_tracker?sslmode=disable
       PORT:                   8080
       MCP_PORT:               8081
+      MCP_BASE_URL:           http://localhost:8081
       LOG_LEVEL:              info
       ENV:                    development
       AUTO_MIGRATE:           "true"

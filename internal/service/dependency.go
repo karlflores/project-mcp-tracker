@@ -140,6 +140,7 @@ func (s *DependencyService) GetProjectGraph(ctx context.Context, projectID uuid.
 			ID:     f.ID,
 			Name:   f.Name,
 			Status: string(f.Status),
+			Scope:  f.Scope,
 			EpicID: f.EpicID,
 		}
 	}
@@ -503,4 +504,147 @@ func (s *DependencyService) GetConnectedComponents(ctx context.Context, projectI
 		}
 	}
 	return components, nil
+}
+
+// GetScopeConflicts finds same-scope feature pairs that have no dependency
+// edge between them. These represent implicit couplings — features that touch
+// the same code area but whose ordering relationship is not modelled in the
+// graph, which may cause merge conflicts if worked on in parallel.
+func (s *DependencyService) GetScopeConflicts(ctx context.Context, projectID uuid.UUID) (*domain.ScopeClusterReport, error) {
+	graph, err := s.GetProjectGraph(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("service/dependency: GetScopeConflicts: %w", err)
+	}
+
+	// Build a set of all edges (both directions) for fast lookup.
+	edgeSet := make(map[[2]uuid.UUID]bool, len(graph.Edges)*2)
+	for _, e := range graph.Edges {
+		edgeSet[[2]uuid.UUID{e.From, e.To}] = true
+		edgeSet[[2]uuid.UUID{e.To, e.From}] = true
+	}
+
+	// Group features by scope, skipping empty-scope features.
+	byScope := make(map[string][]domain.FeatureNode)
+	nameByID := make(map[uuid.UUID]string, len(graph.Nodes))
+	for _, n := range graph.Nodes {
+		nameByID[n.ID] = n.Name
+		if n.Scope != "" {
+			byScope[n.Scope] = append(byScope[n.Scope], n)
+		}
+	}
+
+	report := &domain.ScopeClusterReport{
+		ScopesAnalysed:    len(byScope),
+		FeaturesWithScope: 0,
+		Conflicts:         []domain.ScopeConflict{},
+	}
+
+	for scope, nodes := range byScope {
+		report.FeaturesWithScope += len(nodes)
+		// Check every pair in this scope cluster.
+		for i := 0; i < len(nodes); i++ {
+			for j := i + 1; j < len(nodes); j++ {
+				a, b := nodes[i].ID, nodes[j].ID
+				if !edgeSet[[2]uuid.UUID{a, b}] {
+					report.Conflicts = append(report.Conflicts, domain.ScopeConflict{
+						Scope:    scope,
+						FeatureA: a,
+						FeatureB: b,
+						NameA:    nameByID[a],
+						NameB:    nameByID[b],
+						Suggestion: fmt.Sprintf(
+							"'%s' and '%s' both touch scope '%s' but have no dependency edge — consider adding one to prevent parallel work conflicts.",
+							nameByID[a], nameByID[b], scope,
+						),
+					})
+				}
+			}
+		}
+	}
+
+	return report, nil
+}
+
+// CheckProposedEdges simulates adding proposed edges to the current project
+// graph (in-memory only) and reports whether they would introduce a cycle,
+// increase the critical path depth, or create new high-in-degree bottlenecks.
+func (s *DependencyService) CheckProposedEdges(ctx context.Context, projectID uuid.UUID, proposed []domain.ProposedEdge) (*domain.ConflictCheckResult, error) {
+	graph, err := s.GetProjectGraph(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("service/dependency: CheckProposedEdges: %w", err)
+	}
+
+	current := buildGraph(graph)
+	beforeGroups, _ := current.topologicalSort()
+
+	// Clone and inject proposed edges.
+	after := &directedGraph{
+		nodes:  make(map[uuid.UUID]bool, len(current.nodes)),
+		adjOut: make(map[uuid.UUID][]uuid.UUID, len(current.adjOut)),
+		adjIn:  make(map[uuid.UUID][]uuid.UUID, len(current.adjIn)),
+	}
+	for id := range current.nodes {
+		after.nodes[id] = true
+	}
+	for id, list := range current.adjOut {
+		cp := make([]uuid.UUID, len(list))
+		copy(cp, list)
+		after.adjOut[id] = cp
+	}
+	for id, list := range current.adjIn {
+		cp := make([]uuid.UUID, len(list))
+		copy(cp, list)
+		after.adjIn[id] = cp
+	}
+	for _, e := range proposed {
+		after.nodes[e.From] = true
+		after.nodes[e.To] = true
+		after.adjOut[e.From] = append(after.adjOut[e.From], e.To)
+		after.adjIn[e.To] = append(after.adjIn[e.To], e.From)
+	}
+
+	afterGroups, hasCycle := after.topologicalSort()
+
+	result := &domain.ConflictCheckResult{WouldCycle: hasCycle, Warnings: []string{}}
+
+	if hasCycle {
+		result.CycleNodes = after.detectCycleNodes()
+		result.Warnings = append(result.Warnings,
+			"The proposed edges introduce a cycle — adding them would make the graph unsortable and block all work on the affected features.")
+	}
+
+	depthIncrease := len(afterGroups) - len(beforeGroups)
+	if depthIncrease < 0 {
+		depthIncrease = 0
+	}
+	result.CurrentDepthIncrease = depthIncrease
+	if depthIncrease > 0 {
+		result.Warnings = append(result.Warnings,
+			fmt.Sprintf("The proposed edges increase the critical-path depth by %d level(s).", depthIncrease))
+	}
+
+	// Flag nodes that cross the critical in-degree threshold (3+), matching
+	// the same threshold used by GetComplexityReport.
+	const criticalThreshold = 3
+	seen := make(map[uuid.UUID]bool)
+	for _, e := range proposed {
+		if seen[e.To] {
+			continue
+		}
+		seen[e.To] = true
+		beforeDeg := len(current.adjIn[e.To])
+		afterDeg := len(after.adjIn[e.To])
+		if beforeDeg < criticalThreshold && afterDeg >= criticalThreshold {
+			result.NewCriticalNodes = append(result.NewCriticalNodes, domain.NewCriticalNode{
+				FeatureID:       e.To,
+				CurrentInDegree: beforeDeg,
+				NewInDegree:     afterDeg,
+			})
+			result.Warnings = append(result.Warnings,
+				fmt.Sprintf("Feature %s crosses the critical bottleneck threshold (in-degree %d→%d) — it now blocks a large portion of the project.", e.To, beforeDeg, afterDeg))
+		}
+	}
+
+	result.Safe = !hasCycle && len(result.NewCriticalNodes) == 0
+	return result, nil
 }

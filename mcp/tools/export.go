@@ -10,7 +10,6 @@ import (
 
 // RegisterExportTools registers the export_project MCP tool.
 func RegisterExportTools(s *server.MCPServer, svcs Services) {
-	// export_project
 	s.AddTool(
 		mcp.NewTool("export_project",
 			mcp.WithDescription("Export the full project as a Markdown string"),

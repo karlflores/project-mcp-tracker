@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -216,4 +217,69 @@ func RegisterDependencyTools(s *server.MCPServer, svcs Services) {
 		}
 		return resultJSON(report)
 	})
+
+	// get_scope_conflicts
+	s.AddTool(
+		mcp.NewTool("get_scope_conflicts",
+			mcp.WithDescription(`Find features that share a scope tag but have no dependency edge between them.
+
+These pairs represent implicit coupling — they touch the same code area (module, table, service) but their ordering is not modelled in the dependency graph. Parallel work on them risks merge conflicts.
+
+Returns a ScopeClusterReport with:
+  conflicts          — list of same-scope pairs with no edge (each includes suggestion)
+  scopes_analysed    — number of distinct non-empty scopes examined
+  features_with_scope — count of features that have a scope set
+
+Use this after scoping a project to identify hidden coupling before assigning work to parallel agents.`),
+			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project UUID")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			projectID, err := getUUID(req, "project_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/get_scope_conflicts: %w", err)
+			}
+			report, err := svcs.Dependency.GetScopeConflicts(ctx, projectID)
+			if err != nil {
+				return nil, fmt.Errorf("tool/get_scope_conflicts: %w", err)
+			}
+			return resultJSON(report)
+		},
+	)
+
+	// check_proposed_dependencies
+	s.AddTool(
+		mcp.NewTool("check_proposed_dependencies",
+			mcp.WithDescription(`Simulate adding one or more dependency edges to the project graph without persisting them.
+
+Returns:
+  safe              — true if no issues detected
+  would_cycle       — true if the edges create a cycle (the graph becomes unsortable)
+  cycle_nodes       — feature IDs that form the cycle (when would_cycle is true)
+  depth_increase    — extra critical-path levels the edges add
+  new_critical_nodes — features whose in-degree grows (new bottlenecks)
+  warnings          — human-readable explanation of each issue
+
+Use this before calling add_feature_dependency to verify the edge is safe.`),
+			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project UUID")),
+			mcp.WithString("edges_json", mcp.Required(), mcp.Description(`JSON array of proposed edges: [{"from":"<uuid>","to":"<uuid>","kind":"blocks|relates_to"}]`)),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			projectID, err := getUUID(req, "project_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/check_proposed_dependencies: %w", err)
+			}
+			var edges []domain.ProposedEdge
+			if err := json.Unmarshal([]byte(getString(req, "edges_json")), &edges); err != nil {
+				return nil, fmt.Errorf("tool/check_proposed_dependencies: invalid edges_json: %w", err)
+			}
+			if len(edges) == 0 {
+				return nil, fmt.Errorf("tool/check_proposed_dependencies: edges must not be empty")
+			}
+			result, err := svcs.Dependency.CheckProposedEdges(ctx, projectID, edges)
+			if err != nil {
+				return nil, fmt.Errorf("tool/check_proposed_dependencies: %w", err)
+			}
+			return resultJSON(result)
+		},
+	)
 }

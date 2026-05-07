@@ -61,13 +61,17 @@ func NewMCPServer(svcs *Services) *server.MCPServer {
 	tools.RegisterExportTools(s, ts)
 	tools.RegisterDependencyTools(s, ts)
 	tools.RegisterGapTools(s, ts)
+	tools.RegisterScaffoldTools(s, ts)
 
 	return s
 }
 
 // StartMCPServer starts the MCP server using the transport configured by
 // MCP_TRANSPORT env var (stdio | sse). addr is used only for SSE transport.
-func StartMCPServer(ctx context.Context, mcpSrv *server.MCPServer, addr string) error {
+// baseURL must be set for SSE so clients receive a fully-qualified message
+// endpoint URL (e.g. "http://localhost:8081"). Without it the server sends a
+// relative path that remote clients cannot resolve.
+func StartMCPServer(ctx context.Context, mcpSrv *server.MCPServer, addr, baseURL string) error {
 	transport := os.Getenv("MCP_TRANSPORT")
 	if transport == "" {
 		transport = "sse"
@@ -77,7 +81,11 @@ func StartMCPServer(ctx context.Context, mcpSrv *server.MCPServer, addr string) 
 	case "stdio":
 		return server.ServeStdio(mcpSrv)
 	default: // sse
-		sseSrv := server.NewSSEServer(mcpSrv)
+		var opts []server.SSEOption
+		if baseURL != "" {
+			opts = append(opts, server.WithBaseURL(baseURL))
+		}
+		sseSrv := server.NewSSEServer(mcpSrv, opts...)
 		errCh := make(chan error, 1)
 		go func() {
 			if err := sseSrv.Start(addr); err != nil {

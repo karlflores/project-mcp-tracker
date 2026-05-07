@@ -6,7 +6,7 @@ COVERAGE   := coverage.out
 
 .PHONY: all build build-migrate run test test-integration lint \
         migrate-up migrate-down \
-        docker-build docker-up docker-down docker-logs \
+        podman-build podman-up podman-down podman-logs \
         env clean help
 
 ## ── Build ────────────────────────────────────────────────────────────────────
@@ -58,22 +58,22 @@ migrate-down:
 migrate-down-all:
 	$(GO) run ./cmd/migrate down -all
 
-## ── Docker ───────────────────────────────────────────────────────────────────
+## ── podman ───────────────────────────────────────────────────────────────────
 
-docker-build:
-	docker build -t $(IMAGE):latest .
+podman-build:
+	podman build -t $(IMAGE):latest .
 
-docker-up: env
-	docker compose up -d
+podman-up: env
+	podman compose up -d
 
-docker-down:
-	docker compose down
+podman-down:
+	podman compose down
 
-docker-logs:
-	docker compose logs -f api
+podman-logs:
+	podman compose logs -f api
 
-docker-clean:
-	docker compose down -v
+podman-clean:
+	podman compose down -v
 
 ## ── Env setup ────────────────────────────────────────────────────────────────
 
@@ -104,10 +104,10 @@ help:
 	@echo "  migrate-up       Run all pending migrations"
 	@echo "  migrate-down     Roll back the last migration"
 	@echo "  migrate-down-all Roll back all migrations"
-	@echo "  docker-build     Build the Docker image"
-	@echo "  docker-up        Start postgres + api via docker-compose"
-	@echo "  docker-down      Stop docker-compose services"
-	@echo "  docker-logs      Tail api logs"
-	@echo "  docker-clean     Stop services and remove volumes"
+	@echo "  podman-build     Build the podman image"
+	@echo "  podman-up        Start postgres + api via podman-compose"
+	@echo "  podman-down      Stop podman-compose services"
+	@echo "  podman-logs      Tail api logs"
+	@echo "  podman-clean     Stop services and remove volumes"
 	@echo "  clean            Remove build artifacts"
 	@echo ""

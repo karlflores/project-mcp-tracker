@@ -24,6 +24,8 @@ type dependencyService interface {
 	GetConnectedComponents(ctx context.Context, projectID uuid.UUID) ([]domain.ConnectedComponent, error)
 	GetComplexityReport(ctx context.Context, featureID uuid.UUID) (*domain.ComplexityReport, error)
 	GetFeatureReadiness(ctx context.Context, featureID uuid.UUID) (*domain.FeatureReadiness, error)
+	CheckProposedEdges(ctx context.Context, projectID uuid.UUID, proposed []domain.ProposedEdge) (*domain.ConflictCheckResult, error)
+	GetScopeConflicts(ctx context.Context, projectID uuid.UUID) (*domain.ScopeClusterReport, error)
 }
 
 type dependencyHandler struct{ svc dependencyService }
@@ -59,6 +61,8 @@ func (h *dependencyHandler) ProjectRoutes() http.Handler {
 	r.Get("/graph/order", h.topologicalOrder)
 	r.Get("/graph/independent-sets", h.independentSets)
 	r.Get("/graph/components", h.connectedComponents)
+	r.Post("/graph/check", h.checkProposedEdges)
+	r.Get("/graph/scope-conflicts", h.scopeConflicts)
 	return r
 }
 
@@ -282,4 +286,43 @@ func (h *dependencyHandler) connectedComponents(w http.ResponseWriter, r *http.R
 		components = []domain.ConnectedComponent{}
 	}
 	writeJSON(w, http.StatusOK, components)
+}
+
+func (h *dependencyHandler) scopeConflicts(w http.ResponseWriter, r *http.Request) {
+	projectID, err := uuid.Parse(chi.URLParam(r, "projectId"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "invalid project id")
+		return
+	}
+	report, err := h.svc.GetScopeConflicts(r.Context(), projectID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
+func (h *dependencyHandler) checkProposedEdges(w http.ResponseWriter, r *http.Request) {
+	projectID, err := uuid.Parse(chi.URLParam(r, "projectId"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "invalid project id")
+		return
+	}
+	var body struct {
+		Edges []domain.ProposedEdge `json:"edges"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "invalid request body")
+		return
+	}
+	if len(body.Edges) == 0 {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "edges must not be empty")
+		return
+	}
+	result, err := h.svc.CheckProposedEdges(r.Context(), projectID, body.Edges)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }

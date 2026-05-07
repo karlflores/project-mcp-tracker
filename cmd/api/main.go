@@ -175,7 +175,11 @@ func run() error {
 	// Start MCP server.
 	eg.Go(func() error {
 		mcpAddr := fmt.Sprintf(":%d", cfg.MCPPort)
-		if err := mcpserver.StartMCPServer(egCtx, mcpSrv, mcpAddr); err != nil {
+		mcpBaseURL := cfg.MCPBaseURL
+		if mcpBaseURL == "" {
+			mcpBaseURL = fmt.Sprintf("http://localhost:%d", cfg.MCPPort)
+		}
+		if err := mcpserver.StartMCPServer(egCtx, mcpSrv, mcpAddr, mcpBaseURL); err != nil {
 			return fmt.Errorf("mcp server: %w", err)
 		}
 		return nil

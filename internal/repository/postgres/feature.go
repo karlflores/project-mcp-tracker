@@ -23,7 +23,7 @@ func NewFeatureRepo(pool *pgxpool.Pool) *FeatureRepo {
 	return &FeatureRepo{pool: pool}
 }
 
-const featureColumns = `id, project_id, epic_id, type, name, description, status,
+const featureColumns = `id, project_id, epic_id, type, name, description, status, scope,
 	success_criteria, testing_criteria, notes, order_index,
 	branch_name, base_branch, commit_hash, created_at, updated_at`
 
@@ -37,6 +37,7 @@ func scanFeature(row pgx.Row) (*domain.Feature, error) {
 		&f.Name,
 		&f.Description,
 		&f.Status,
+		&f.Scope,
 		&f.SuccessCriteria,
 		&f.TestingCriteria,
 		&f.Notes,
@@ -80,9 +81,9 @@ func (r *FeatureRepo) Create(ctx context.Context, projectID uuid.UUID, input dom
 	}
 
 	const q = `
-		INSERT INTO features (project_id, epic_id, type, name, description, status,
+		INSERT INTO features (project_id, epic_id, type, name, description, status, scope,
 		                      success_criteria, testing_criteria, notes, order_index)
-		VALUES ($1, $2, $3, $4, $5, 'not_started', $6, $7, $8, $9)
+		VALUES ($1, $2, $3, $4, $5, 'not_started', $6, $7, $8, $9, $10)
 		RETURNING ` + featureColumns
 	row := tx.QueryRow(ctx, q,
 		projectID,
@@ -90,6 +91,7 @@ func (r *FeatureRepo) Create(ctx context.Context, projectID uuid.UUID, input dom
 		input.Type,
 		input.Name,
 		input.Description,
+		input.Scope,
 		input.SuccessCriteria,
 		input.TestingCriteria,
 		input.Notes,
@@ -147,7 +149,7 @@ func (r *FeatureRepo) ListByProject(ctx context.Context, projectID uuid.UUID, ep
 	for rows.Next() {
 		var f domain.Feature
 		if err := rows.Scan(
-			&f.ID, &f.ProjectID, &f.EpicID, &f.Type, &f.Name, &f.Description, &f.Status,
+			&f.ID, &f.ProjectID, &f.EpicID, &f.Type, &f.Name, &f.Description, &f.Status, &f.Scope,
 			&f.SuccessCriteria, &f.TestingCriteria, &f.Notes, &f.OrderIndex,
 			&f.BranchName, &f.BaseBranch, &f.CommitHash, &f.CreatedAt, &f.UpdatedAt,
 		); err != nil {
@@ -164,8 +166,8 @@ func (r *FeatureRepo) ListByProject(ctx context.Context, projectID uuid.UUID, ep
 func (r *FeatureRepo) Update(ctx context.Context, id uuid.UUID, input domain.UpdateFeatureInput) (*domain.Feature, error) {
 	const q = `
 		UPDATE features
-		SET epic_id = $2, type = $3, name = $4, description = $5,
-		    success_criteria = $6, testing_criteria = $7, notes = $8, updated_at = NOW()
+		SET epic_id = $2, type = $3, name = $4, description = $5, scope = $6,
+		    success_criteria = $7, testing_criteria = $8, notes = $9, updated_at = NOW()
 		WHERE id = $1
 		RETURNING ` + featureColumns
 	row := r.pool.QueryRow(ctx, q,
@@ -174,6 +176,7 @@ func (r *FeatureRepo) Update(ctx context.Context, id uuid.UUID, input domain.Upd
 		input.Type,
 		input.Name,
 		input.Description,
+		input.Scope,
 		input.SuccessCriteria,
 		input.TestingCriteria,
 		input.Notes,

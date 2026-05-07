@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -12,6 +13,146 @@ import (
 
 // RegisterFeatureTools registers feature-related MCP tools.
 func RegisterFeatureTools(s *server.MCPServer, svcs Services) {
+	// create_feature
+	s.AddTool(
+		mcp.NewTool("create_feature",
+			mcp.WithDescription("Create a new feature for a project"),
+			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project UUID")),
+			mcp.WithString("name", mcp.Required(), mcp.Description("Feature name")),
+			mcp.WithString("description", mcp.Description("Feature description")),
+			mcp.WithString("type", mcp.Description("Feature type (feature|phase)")),
+			mcp.WithString("epic_id", mcp.Description("Optional epic UUID to link")),
+			mcp.WithString("scope", mcp.Description("Code scope tag (e.g. 'auth', 'payments/db') — features sharing a scope have implicit coupling")),
+			mcp.WithString("success_criteria", mcp.Description("Success criteria")),
+			mcp.WithString("testing_criteria", mcp.Description("Testing criteria")),
+			mcp.WithString("notes", mcp.Description("Additional notes")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			projectID, err := getUUID(req, "project_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/create_feature: %w", err)
+			}
+			epicID, err := getOptionalUUID(req, "epic_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/create_feature: %w", err)
+			}
+			ft := domain.FeatureType(getString(req, "type"))
+			if ft == "" {
+				ft = domain.FeatureTypeFeature
+			}
+			in := domain.CreateFeatureInput{
+				EpicID:          epicID,
+				Type:            ft,
+				Name:            getString(req, "name"),
+				Description:     getString(req, "description"),
+				Scope:           getString(req, "scope"),
+				SuccessCriteria: getString(req, "success_criteria"),
+				TestingCriteria: getString(req, "testing_criteria"),
+				Notes:           getString(req, "notes"),
+			}
+			f, err := svcs.Feature.Create(ctx, projectID, in)
+			if err != nil {
+				return nil, fmt.Errorf("tool/create_feature: %w", err)
+			}
+			return resultJSON(f)
+		},
+	)
+
+	// update_feature
+	s.AddTool(
+		mcp.NewTool("update_feature",
+			mcp.WithDescription("Update a feature's fields"),
+			mcp.WithString("feature_id", mcp.Required(), mcp.Description("Feature UUID")),
+			mcp.WithString("name", mcp.Required(), mcp.Description("Feature name")),
+			mcp.WithString("description", mcp.Description("Feature description")),
+			mcp.WithString("type", mcp.Description("Feature type (feature|phase)")),
+			mcp.WithString("epic_id", mcp.Description("Optional epic UUID")),
+			mcp.WithString("scope", mcp.Description("Code scope tag (e.g. 'auth', 'payments/db')")),
+			mcp.WithString("success_criteria", mcp.Description("Success criteria")),
+			mcp.WithString("testing_criteria", mcp.Description("Testing criteria")),
+			mcp.WithString("notes", mcp.Description("Additional notes")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			id, err := getUUID(req, "feature_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/update_feature: %w", err)
+			}
+			epicID, err := getOptionalUUID(req, "epic_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/update_feature: %w", err)
+			}
+			ft := domain.FeatureType(getString(req, "type"))
+			if ft == "" {
+				ft = domain.FeatureTypeFeature
+			}
+			in := domain.UpdateFeatureInput{
+				EpicID:          epicID,
+				Type:            ft,
+				Name:            getString(req, "name"),
+				Description:     getString(req, "description"),
+				Scope:           getString(req, "scope"),
+				SuccessCriteria: getString(req, "success_criteria"),
+				TestingCriteria: getString(req, "testing_criteria"),
+				Notes:           getString(req, "notes"),
+			}
+			f, err := svcs.Feature.Update(ctx, id, in)
+			if err != nil {
+				return nil, fmt.Errorf("tool/update_feature: %w", err)
+			}
+			return resultJSON(f)
+		},
+	)
+
+	// delete_feature
+	s.AddTool(
+		mcp.NewTool("delete_feature",
+			mcp.WithDescription("Delete a feature by ID"),
+			mcp.WithString("feature_id", mcp.Required(), mcp.Description("Feature UUID")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			id, err := getUUID(req, "feature_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/delete_feature: %w", err)
+			}
+			if err := svcs.Feature.Delete(ctx, id); err != nil {
+				return nil, fmt.Errorf("tool/delete_feature: %w", err)
+			}
+			return mcp.NewToolResultText("feature deleted"), nil
+		},
+	)
+
+	// batch_create_features
+	s.AddTool(
+		mcp.NewTool("batch_create_features",
+			mcp.WithDescription("Create multiple features at once for a project. Accepts a JSON array of feature objects."),
+			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project UUID")),
+			mcp.WithString("features_json", mcp.Required(), mcp.Description("JSON array of feature objects, each with name, description, type, epic_id, scope, success_criteria, testing_criteria, notes")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			projectID, err := getUUID(req, "project_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/batch_create_features: %w", err)
+			}
+			raw := getString(req, "features_json")
+			var inputs []domain.CreateFeatureInput
+			if err := json.Unmarshal([]byte(raw), &inputs); err != nil {
+				return nil, fmt.Errorf("tool/batch_create_features: invalid features_json: %w", err)
+			}
+			results := make([]*domain.Feature, 0, len(inputs))
+			for i, in := range inputs {
+				if in.Type == "" {
+					in.Type = domain.FeatureTypeFeature
+				}
+				f, err := svcs.Feature.Create(ctx, projectID, in)
+				if err != nil {
+					return nil, fmt.Errorf("tool/batch_create_features: item %d: %w", i, err)
+				}
+				results = append(results, f)
+			}
+			return resultJSON(results)
+		},
+	)
+
 	// get_feature
 	s.AddTool(
 		mcp.NewTool("get_feature",
@@ -204,6 +345,7 @@ func RegisterFeatureTools(s *server.MCPServer, svcs Services) {
 			mcp.WithArray("ids",
 				mcp.Required(),
 				mcp.Description("Ordered list of feature UUIDs"),
+				mcp.WithStringItems(),
 			),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {

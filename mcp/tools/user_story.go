@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -148,6 +149,34 @@ func RegisterUserStoryTools(s *server.MCPServer, svcs Services) {
 				return nil, fmt.Errorf("tool/delete_user_story: %w", err)
 			}
 			return resultJSON(map[string]string{"status": "ok"})
+		},
+	)
+
+	// batch_create_user_stories
+	s.AddTool(
+		mcp.NewTool("batch_create_user_stories",
+			mcp.WithDescription("Create multiple user stories at once for a feature. Accepts a JSON array of user story objects."),
+			mcp.WithString("feature_id", mcp.Required(), mcp.Description("Feature UUID")),
+			mcp.WithString("stories_json", mcp.Required(), mcp.Description(`JSON array of user story objects, each with: title (required), description, acceptance_criteria`)),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			featureID, err := getUUID(req, "feature_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/batch_create_user_stories: %w", err)
+			}
+			var inputs []domain.CreateUserStoryInput
+			if err := json.Unmarshal([]byte(getString(req, "stories_json")), &inputs); err != nil {
+				return nil, fmt.Errorf("tool/batch_create_user_stories: invalid stories_json: %w", err)
+			}
+			results := make([]*domain.UserStory, 0, len(inputs))
+			for i, in := range inputs {
+				s, err := svcs.UserStory.Create(ctx, featureID, in)
+				if err != nil {
+					return nil, fmt.Errorf("tool/batch_create_user_stories: item %d: %w", i, err)
+				}
+				results = append(results, s)
+			}
+			return resultJSON(results)
 		},
 	)
 }

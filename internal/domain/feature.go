@@ -47,6 +47,7 @@ type Feature struct {
 	Name            string        `json:"name"`
 	Description     string        `json:"description"`
 	Status          FeatureStatus `json:"status"`
+	Scope           string        `json:"scope"`
 	SuccessCriteria string        `json:"success_criteria"`
 	TestingCriteria string        `json:"testing_criteria"`
 	Notes           string        `json:"notes"`
@@ -63,6 +64,7 @@ type CreateFeatureInput struct {
 	Type            FeatureType `json:"type"            validate:"required"`
 	Name            string      `json:"name"            validate:"required"`
 	Description     string      `json:"description"`
+	Scope           string      `json:"scope"`
 	SuccessCriteria string      `json:"success_criteria"`
 	TestingCriteria string      `json:"testing_criteria"`
 	Notes           string      `json:"notes"`
@@ -74,6 +76,7 @@ type UpdateFeatureInput struct {
 	Type            FeatureType `json:"type"            validate:"required"`
 	Name            string      `json:"name"            validate:"required"`
 	Description     string      `json:"description"`
+	Scope           string      `json:"scope"`
 	SuccessCriteria string      `json:"success_criteria"`
 	TestingCriteria string      `json:"testing_criteria"`
 	Notes           string      `json:"notes"`
