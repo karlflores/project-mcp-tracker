@@ -25,19 +25,9 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "8080:8080"  # REST API + WebSocket (/api/v1/ws) — HTTP upgrade is in-band, no separate port needed
-      - "8081:8081"  # MCP SSE server
-    environment:
-      DB_URL:                 postgres://mcp_tracker:secret@postgres:5432/mcp_tracker?sslmode=disable
-      PORT:                   8080
-      MCP_PORT:               8081
-      MCP_BASE_URL:           http://localhost:8081
-      LOG_LEVEL:              info
-      ENV:                    development
-      AUTO_MIGRATE:           "true"
-      MCP_TRANSPORT:          sse
-      CORS_ALLOWED_ORIGINS:   "*"
-      WEB_DIST_DIR:           /app/web/dist
+      - "8080:8080"  # REST API + WebSocket (/api/v1/ws)
+      - "8081:8081"  # MCP server
+    env_file: .env
 
 volumes:
   postgres_data:

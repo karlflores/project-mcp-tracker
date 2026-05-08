@@ -69,10 +69,9 @@ func NewMCPServer(svcs *Services) *server.MCPServer {
 }
 
 // StartMCPServer starts the MCP server using the transport configured by
-// MCP_TRANSPORT env var (stdio | sse). addr is used only for SSE transport.
-// baseURL must be set for SSE so clients receive a fully-qualified message
-// endpoint URL (e.g. "http://localhost:8081"). Without it the server sends a
-// relative path that remote clients cannot resolve.
+// MCP_TRANSPORT env var (stdio | sse | streamable-http). addr is used only for
+// HTTP-based transports. baseURL must be set for SSE so clients receive a
+// fully-qualified message endpoint URL (e.g. "http://localhost:8081").
 func StartMCPServer(ctx context.Context, mcpSrv *server.MCPServer, addr, baseURL string) error {
 	transport := os.Getenv("MCP_TRANSPORT")
 	if transport == "" {
@@ -82,27 +81,39 @@ func StartMCPServer(ctx context.Context, mcpSrv *server.MCPServer, addr, baseURL
 	switch transport {
 	case "stdio":
 		return server.ServeStdio(mcpSrv)
+	case "streamable-http":
+		httpSrv := server.NewStreamableHTTPServer(mcpSrv)
+		return runHTTPTransport(ctx, httpSrv, addr, "mcp/streamable-http")
 	default: // sse
 		var opts []server.SSEOption
 		if baseURL != "" {
 			opts = append(opts, server.WithBaseURL(baseURL))
 		}
 		sseSrv := server.NewSSEServer(mcpSrv, opts...)
-		errCh := make(chan error, 1)
-		go func() {
-			if err := sseSrv.Start(addr); err != nil {
-				errCh <- err
-			}
-			close(errCh)
-		}()
-		select {
-		case <-ctx.Done():
-			return sseSrv.Shutdown(context.Background())
-		case err := <-errCh:
-			if err != nil {
-				return fmt.Errorf("mcp/sse: %w", err)
-			}
-			return nil
+		return runHTTPTransport(ctx, sseSrv, addr, "mcp/sse")
+	}
+}
+
+type httpTransport interface {
+	Start(addr string) error
+	Shutdown(ctx context.Context) error
+}
+
+func runHTTPTransport(ctx context.Context, t httpTransport, addr, label string) error {
+	errCh := make(chan error, 1)
+	go func() {
+		if err := t.Start(addr); err != nil {
+			errCh <- err
 		}
+		close(errCh)
+	}()
+	select {
+	case <-ctx.Done():
+		return t.Shutdown(context.Background())
+	case err := <-errCh:
+		if err != nil {
+			return fmt.Errorf("%s: %w", label, err)
+		}
+		return nil
 	}
 }

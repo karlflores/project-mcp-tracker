@@ -1,10 +1,9 @@
-import { Badge } from '@/components/ui/Badge'
-import type { VariantProps } from 'class-variance-authority'
+import { Badge, type BadgeProps } from '@/components/ui/Badge'
 import type { TaskStatus, FeatureStatus, EpicStatus, ProjectStatus, BacklogStatus } from '@/types/api'
 
 type AnyStatus = TaskStatus | FeatureStatus | EpicStatus | ProjectStatus | BacklogStatus
 
-type BadgeVariant = VariantProps<typeof Badge extends React.ComponentType<infer P> ? P : never>['variant']
+type BadgeVariant = BadgeProps['variant']
 
 const STATUS_MAP: Record<string, { label: string; variant: BadgeVariant }> = {
   not_started: { label: 'Not Started', variant: 'muted' },

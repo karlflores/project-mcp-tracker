@@ -9,7 +9,7 @@ type Config struct {
 	MCPPort            int    `env:"MCP_PORT"           envDefault:"8081"`
 	LogLevel           string `env:"LOG_LEVEL"          envDefault:"info"`
 	Env                string `env:"ENV"                envDefault:"development"`
-	MCPTransport       string `env:"MCP_TRANSPORT"      envDefault:"sse"`
+	MCPTransport       string `env:"MCP_TRANSPORT"      envDefault:"streamable-http"`
 	MCPBaseURL         string `env:"MCP_BASE_URL"       envDefault:""`
 	CORSAllowedOrigins string `env:"CORS_ALLOWED_ORIGINS" envDefault:"*"`
 	AutoMigrate        bool   `env:"AUTO_MIGRATE"       envDefault:"true"`

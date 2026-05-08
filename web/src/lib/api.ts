@@ -3,13 +3,14 @@ import type { ApiError } from '@/types/api'
 const BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080') + '/api/v1'
 
 export class ApiRequestError extends Error {
-  constructor(
-    public readonly code: string,
-    message: string,
-    public readonly status: number,
-  ) {
+  readonly code: string
+  readonly status: number
+
+  constructor(code: string, message: string, status: number) {
     super(message)
     this.name = 'ApiRequestError'
+    this.code = code
+    this.status = status
   }
 }
 
