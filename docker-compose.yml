@@ -37,6 +37,7 @@ services:
       AUTO_MIGRATE:           "true"
       MCP_TRANSPORT:          sse
       CORS_ALLOWED_ORIGINS:   "*"
+      WEB_DIST_DIR:           /app/web/dist
 
 volumes:
   postgres_data:

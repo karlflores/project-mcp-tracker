@@ -13,6 +13,7 @@ type Config struct {
 	MCPBaseURL         string `env:"MCP_BASE_URL"       envDefault:""`
 	CORSAllowedOrigins string `env:"CORS_ALLOWED_ORIGINS" envDefault:"*"`
 	AutoMigrate        bool   `env:"AUTO_MIGRATE"       envDefault:"true"`
+	WebDistDir         string `env:"WEB_DIST_DIR"       envDefault:""`
 }
 
 // Load parses configuration from environment variables.

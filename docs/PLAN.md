@@ -1023,49 +1023,49 @@ web/
 **Tasks:**
 
 #### 15.A — Project setup & tooling
-- [ ] **15.A.1** — Scaffold Vite + React + TypeScript project in `web/` (`npm create vite@latest web -- --template react-ts`); add to `.gitignore` (`web/node_modules`, `web/dist`).
-- [ ] **15.A.2** — Install and configure Tailwind CSS v3 (`tailwind.config.ts`, `postcss.config.js`); set `darkMode: 'class'`; add `@fontsource/jetbrains-mono` and apply as default `font-family` in `tailwind.config.ts` and `index.css`.
-- [ ] **15.A.3** — Install and configure shadcn/ui (`components.json` with `baseColor: slate`, `cssVariables: true`); add required shadcn components: Button, Badge, Card, Dialog, DropdownMenu, Input, Select, Textarea, Tooltip, Tabs, Separator, ScrollArea, Skeleton.
-- [ ] **15.A.4** — Install remaining dependencies: `@tanstack/react-query` v5, `react-router-dom` v6, `zustand`, `reactflow` (React Flow v12), `@xyflow/react`, `dagre`, `@types/dagre`, `dnd-kit` (`@dnd-kit/core`, `@dnd-kit/sortable`), `react-markdown`, `clsx`, `tailwind-merge`, `lucide-react`.
-- [ ] **15.A.5** — Install dev + test dependencies: `vitest`, `@vitest/ui`, `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/user-event`, `msw` (Mock Service Worker for API mocking in tests), `playwright`, `@playwright/test`; configure `vite.config.ts` for Vitest (jsdom environment, setupFiles).
-- [ ] **15.A.6** — Add `VITE_API_URL` env var to `.env.example`; document that it defaults to `http://localhost:8080` for local dev.
-- [ ] **15.A.7** — Update `Makefile` with `web-install`, `web-dev`, `web-build`, `web-test`, `web-test-e2e` targets.
-- [ ] **15.A.8** — Update `Dockerfile` to add a frontend build stage: `node:22-alpine` → `npm ci && npm run build` in `web/` → copy `web/dist/` into the Go runtime stage at `/app/web/dist/`.
-- [ ] **15.A.9** — Update Go `cmd/api/main.go` and router to serve `web/dist/` as SPA static files when `WEB_DIST_DIR` env var is set (`fs.Sub`, `http.FileServer`, catch-all 404 → `index.html`).
-- [ ] **15.A.10** — Update `docker-compose.yml`: add `WEB_DIST_DIR=/app/web/dist` env var to the `api` service so the UI is accessible at `http://localhost:8080/` in production mode.
+- [x] **15.A.1** — Scaffold Vite + React + TypeScript project in `web/` (`npm create vite@latest web -- --template react-ts`); add to `.gitignore` (`web/node_modules`, `web/dist`).
+- [x] **15.A.2** — Install and configure Tailwind CSS v3 (`tailwind.config.ts`, `postcss.config.js`); set `darkMode: 'class'`; add `@fontsource/jetbrains-mono` and apply as default `font-family` in `tailwind.config.ts` and `index.css`.
+- [x] **15.A.3** — Install and configure shadcn/ui (`components.json` with `baseColor: slate`, `cssVariables: true`); add required shadcn components: Button, Badge, Card, Dialog, DropdownMenu, Input, Select, Textarea, Tooltip, Tabs, Separator, ScrollArea, Skeleton.
+- [x] **15.A.4** — Install remaining dependencies: `@tanstack/react-query` v5, `react-router-dom` v7, `zustand`, `@xyflow/react` (React Flow v12), `dagre`, `@types/dagre`, `dnd-kit` (`@dnd-kit/core`, `@dnd-kit/sortable`), `react-markdown`, `clsx`, `tailwind-merge`, `lucide-react`.
+- [x] **15.A.5** — Install dev + test dependencies: `vitest`, `@vitest/ui`, `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/user-event`, `msw` (Mock Service Worker for API mocking in tests), `playwright`, `@playwright/test`; configure `vite.config.ts` for Vitest (jsdom environment, setupFiles).
+- [x] **15.A.6** — Add `VITE_API_URL` env var to `.env.example`; document that it defaults to `http://localhost:8080` for local dev.
+- [x] **15.A.7** — Update `Makefile` with `web-install`, `web-dev`, `web-build`, `web-test`, `web-test-e2e` targets.
+- [x] **15.A.8** — Update `Dockerfile` to add a frontend build stage: `node:22-alpine` → `npm ci && npm run build` in `web/` → copy `web/dist/` into the Go runtime stage at `/app/web/dist/`.
+- [x] **15.A.9** — Update Go `cmd/api/main.go` and router to serve `web/dist/` as SPA static files when `WEB_DIST_DIR` env var is set (`fs.Sub`, `http.FileServer`, catch-all 404 → `index.html`).
+- [x] **15.A.10** — Update `docker-compose.yml`: add `WEB_DIST_DIR=/app/web/dist` env var to the `api` service so the UI is accessible at `http://localhost:8080/` in production mode.
 
 #### 15.B — Foundation layer (lib, types, store)
-- [ ] **15.B.1** — `src/types/api.ts`: TypeScript interfaces for all domain types (Project, Epic, Feature, Task, BacklogItem, Document, Gap, FeatureDependency, GraphResponse, RoadmapView, etc.) and all API response envelopes (`ApiResponse<T>`, `ApiError`).
-- [ ] **15.B.2** — `src/lib/api.ts`: typed `apiClient` with `get<T>`, `post<T>`, `put<T>`, `patch<T>`, `delete<T>` methods — wraps `fetch`, applies `Content-Type: application/json`, reads `data` from envelope, throws typed `ApiError` on error responses.
-- [ ] **15.B.3** — `src/lib/cn.ts`: export `cn(...classes)` using `clsx` + `tailwind-merge`.
-- [ ] **15.B.4** — `src/lib/queryClient.ts`: configure TanStack Query client (staleTime 30 s, retry 2, error boundary enabled).
-- [ ] **15.B.5** — `src/lib/ws.ts`: `WebSocketManager` class with `connect(projectId)`, `disconnect()`, `onMessage(cb)` — handles exponential-backoff reconnect (max 5 attempts) and exposes a cleanup function for React `useEffect`.
-- [ ] **15.B.6** — `src/lib/graphLayout.ts`: `computeLayout(nodes, edges)` using `dagre` with LR direction — returns React Flow `nodes` with computed `position` — pure function, fully unit-testable.
-- [ ] **15.B.7** — `src/store/uiStore.ts`: Zustand store with `selectedProjectId`, `sidebarOpen`, `theme ('light'|'dark')`, `setTheme`, `toggleSidebar`.
-- [ ] **15.B.8** — Unit tests for `api.ts` (MSW handlers for success and error responses), `cn.ts`, `graphLayout.ts` (dagre output positions for a small graph).
+- [x] **15.B.1** — `src/types/api.ts`: TypeScript interfaces for all domain types (Project, Epic, Feature, Task, BacklogItem, Document, Gap, FeatureDependency, GraphResponse, RoadmapView, etc.) and all API response envelopes (`ApiResponse<T>`, `ApiError`).
+- [x] **15.B.2** — `src/lib/api.ts`: typed `apiClient` with `get<T>`, `post<T>`, `put<T>`, `patch<T>`, `delete<T>` methods — wraps `fetch`, applies `Content-Type: application/json`, reads `data` from envelope, throws typed `ApiError` on error responses.
+- [x] **15.B.3** — `src/lib/cn.ts`: export `cn(...classes)` using `clsx` + `tailwind-merge`.
+- [x] **15.B.4** — `src/lib/queryClient.ts`: configure TanStack Query client (staleTime 30 s, retry 2, error boundary enabled).
+- [x] **15.B.5** — `src/lib/ws.ts`: `WebSocketManager` class with `connect(projectId)`, `disconnect()`, `onMessage(cb)` — handles exponential-backoff reconnect (max 5 attempts) and exposes a cleanup function for React `useEffect`.
+- [x] **15.B.6** — `src/lib/graphLayout.ts`: `computeLayout(nodes, edges)` using `dagre` with LR direction — returns React Flow `nodes` with computed `position` — pure function, fully unit-testable.
+- [x] **15.B.7** — `src/store/uiStore.ts`: Zustand store with `selectedProjectId`, `sidebarOpen`, `theme ('light'|'dark')`, `setTheme`, `toggleSidebar`.
+- [x] **15.B.8** — Unit tests for `api.ts` (MSW handlers for success and error responses), `cn.ts`, `graphLayout.ts` (dagre output positions for a small graph).
 
 #### 15.C — Common components
-- [ ] **15.C.1** — `StatusBadge.tsx`: maps `not_started | in_progress | completed | failed` to Tailwind colour variants via a lookup object; uses shadcn `Badge`. Test: renders correct label and colour class for each status value.
-- [ ] **15.C.2** — `PriorityBadge.tsx`: maps `low | medium | high | critical` to colour variants. Test: all four values.
-- [ ] **15.C.3** — `TypeBadge.tsx`: `[FEATURE]` vs `[PHASE]` badge. Test: both values render correct text.
-- [ ] **15.C.4** — `EmptyState.tsx`: icon slot + title + optional description + optional action button. No logic. Test: renders title and action button when provided.
-- [ ] **15.C.5** — `ErrorState.tsx`: error message display with optional retry button. Test: displays error message, calls `onRetry` when button clicked.
-- [ ] **15.C.6** — `LoadingSkeleton.tsx`: configurable rows of animated Skeleton bars. Test: renders the requested number of skeleton rows.
-- [ ] **15.C.7** — `ConfirmDialog.tsx`: wraps shadcn Dialog; accepts `title`, `description`, `onConfirm`, `onCancel`, `isOpen`; confirm button is destructive variant. Test: calls `onConfirm` on confirm click, calls `onCancel` on cancel.
-- [ ] **15.C.8** — `MarkdownViewer.tsx`: renders a markdown string via `react-markdown` with prose Tailwind classes. Test: renders heading and paragraph nodes from input.
-- [ ] **15.C.9** — `MarkdownEditor.tsx`: textarea with a "Preview" toggle tab that shows `MarkdownViewer`. Test: switching to preview renders markdown; switching back shows textarea with original value.
-- [ ] **15.C.10** — `InlineEdit.tsx`: shows text as a clickable label; on click renders an Input; on blur or Enter commits value via `onChange` callback; on Escape cancels. Test: enter edit mode on click, commit on Enter, cancel on Escape.
-- [ ] **15.C.11** — `SortableList.tsx`: wraps `@dnd-kit/sortable`; accepts `items`, `renderItem`, `onReorder` — calls `onReorder(newOrder)` after drag ends. Test: drag event triggers `onReorder` with updated ID array.
-- [ ] **15.C.12** — `ConnectionIndicator.tsx`: green dot labelled "Live" when WS connected, amber "Reconnecting" when retrying, red "Offline" when disconnected. Props: `status: 'connected'|'reconnecting'|'disconnected'`. Test: all three states render correct label.
+- [x] **15.C.1** — `StatusBadge.tsx`: maps `not_started | in_progress | completed | failed` to Tailwind colour variants via a lookup object; uses shadcn `Badge`. Test: renders correct label and colour class for each status value.
+- [x] **15.C.2** — `PriorityBadge.tsx`: maps `low | medium | high | critical` to colour variants. Test: all four values.
+- [x] **15.C.3** — `TypeBadge.tsx`: `[FEATURE]` vs `[PHASE]` badge. Test: both values render correct text.
+- [x] **15.C.4** — `EmptyState.tsx`: icon slot + title + optional description + optional action button. No logic. Test: renders title and action button when provided.
+- [x] **15.C.5** — `ErrorState.tsx`: error message display with optional retry button. Test: displays error message, calls `onRetry` when button clicked.
+- [x] **15.C.6** — `LoadingSkeleton.tsx`: configurable rows of animated Skeleton bars. Test: renders the requested number of skeleton rows.
+- [x] **15.C.7** — `ConfirmDialog.tsx`: wraps shadcn Dialog; accepts `title`, `description`, `onConfirm`, `onCancel`, `isOpen`; confirm button is destructive variant. Test: calls `onConfirm` on confirm click, calls `onCancel` on cancel.
+- [x] **15.C.8** — `MarkdownViewer.tsx`: renders a markdown string via `react-markdown` with prose Tailwind classes. Test: renders heading and paragraph nodes from input.
+- [x] **15.C.9** — `MarkdownEditor.tsx`: textarea with a "Preview" toggle tab that shows `MarkdownViewer`. Test: switching to preview renders markdown; switching back shows textarea with original value.
+- [x] **15.C.10** — `InlineEdit.tsx`: shows text as a clickable label; on click renders an Input; on blur or Enter commits value via `onChange` callback; on Escape cancels. Test: enter edit mode on click, commit on Enter, cancel on Escape.
+- [x] **15.C.11** — `SortableList.tsx`: wraps `@dnd-kit/sortable`; accepts `items`, `renderItem`, `onReorder` — calls `onReorder(newOrder)` after drag ends. Test: drag event triggers `onReorder` with updated ID array.
+- [x] **15.C.12** — `ConnectionIndicator.tsx`: green dot labelled "Live" when WS connected, amber "Reconnecting" when retrying, red "Offline" when disconnected. Props: `status: 'connected'|'reconnecting'|'disconnected'`. Test: all three states render correct label.
 
 #### 15.D — Custom hooks
-- [ ] **15.D.1** — `useWebSocket.ts`: uses `WebSocketManager` from `lib/ws.ts`; on message received, calls `queryClient.invalidateQueries` keyed by the event's `table` + `project_id`; returns `status: 'connected'|'reconnecting'|'disconnected'`. Test (Vitest): mock WS manager, verify `invalidateQueries` called on message with matching project.
-- [ ] **15.D.2** — `useTheme.ts`: reads initial theme from `uiStore`; on mount, applies class `dark` to `document.documentElement`; exposes `theme` and `toggleTheme`. Test: `toggleTheme` changes `document.documentElement` class.
-- [ ] **15.D.3** — `useProject.ts`: wraps TanStack Query hooks for `GET /projects/:id`, `PUT /projects/:id`, `PATCH /projects/:id/status`, `PATCH /projects/:id/working-branch`. Returns `project`, `isLoading`, `updateProject`, `updateStatus` etc. Test: MSW mock, verify loading and success states.
-- [ ] **15.D.4** — `useFeatures.ts`: list + CRUD mutations for features under a project; includes optimistic update for status change. Test: optimistic update reverts on error.
-- [ ] **15.D.5** — `useTasks.ts`: list + CRUD mutations for tasks under a feature; optimistic status toggle. Test: same pattern.
-- [ ] **15.D.6** — `useGraph.ts`: fetches `GET /projects/:id/graph`, `GET /projects/:id/graph/order`, `GET /projects/:id/graph/independent-sets`; calls `computeLayout` and returns ready-to-use React Flow `nodes` and `edges`. Test: mock graph response, verify nodes include computed positions.
-- [ ] **15.D.7** — `useExport.ts`: calls `GET /projects/:id/export`, triggers browser download of the returned markdown string as `<project-name>.md`. Test: verify download triggered with correct filename.
+- [x] **15.D.1** — `useWebSocket.ts`: uses `WebSocketManager` from `lib/ws.ts`; on message received, calls `queryClient.invalidateQueries` keyed by the event's `table` + `project_id`; returns `status: 'connected'|'reconnecting'|'disconnected'`. Test (Vitest): mock WS manager, verify `invalidateQueries` called on message with matching project.
+- [x] **15.D.2** — `useTheme.ts`: reads initial theme from `uiStore`; on mount, applies class `dark` to `document.documentElement`; exposes `theme` and `toggleTheme`. Test: `toggleTheme` changes `document.documentElement` class.
+- [x] **15.D.3** — `useProject.ts`: wraps TanStack Query hooks for `GET /projects/:id`, `PUT /projects/:id`, `PATCH /projects/:id/status`, `PATCH /projects/:id/working-branch`. Returns `project`, `isLoading`, `updateProject`, `updateStatus` etc. Test: MSW mock, verify loading and success states.
+- [x] **15.D.4** — `useFeatures.ts`: list + CRUD mutations for features under a project; includes optimistic update for status change. Test: optimistic update reverts on error.
+- [x] **15.D.5** — `useTasks.ts`: list + CRUD mutations for tasks under a feature; optimistic status toggle. Test: same pattern.
+- [x] **15.D.6** — `useGraph.ts`: fetches `GET /projects/:id/graph`, `GET /projects/:id/graph/order`, `GET /projects/:id/graph/independent-sets`; calls `computeLayout` and returns ready-to-use React Flow `nodes` and `edges`. Test: mock graph response, verify nodes include computed positions.
+- [x] **15.D.7** — `useExport.ts`: calls `GET /projects/:id/export`, triggers browser download of the returned markdown string as `<project-name>.md`. Test: verify download triggered with correct filename.
 
 #### 15.E — Layout components
 - [ ] **15.E.1** — `AppShell.tsx`: renders `Sidebar` (collapsible) + `<main>` content area side by side. Reads `sidebarOpen` from `uiStore`. Applies `dark` class at root when theme is dark. Test: sidebar visible/hidden based on store state.

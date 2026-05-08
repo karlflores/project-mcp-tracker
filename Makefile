@@ -7,7 +7,8 @@ COVERAGE   := coverage.out
 .PHONY: all build build-migrate run test test-integration lint \
         migrate-up migrate-down \
         podman-build podman-up podman-down podman-logs \
-        env clean help
+        env clean help \
+        web-install web-dev web-build web-test web-test-e2e
 
 ## ── Build ────────────────────────────────────────────────────────────────────
 
@@ -28,8 +29,10 @@ run: build
 
 ## ── Test ─────────────────────────────────────────────────────────────────────
 
+GO_PKGS := $(shell $(GO) list ./... | grep -v node_modules)
+
 test:
-	$(GO) test -race -coverprofile=$(COVERAGE) ./...
+	$(GO) test -race -coverprofile=$(COVERAGE) $(GO_PKGS)
 	$(GO) tool cover -func=$(COVERAGE)
 
 test-integration:
@@ -83,10 +86,27 @@ env:
 		cp .env.example .env; \
 	fi
 
+## ── Frontend ─────────────────────────────────────────────────────────────────
+
+web-install:
+	cd web && npm install
+
+web-dev:
+	cd web && npm run dev
+
+web-build:
+	cd web && npm run build
+
+web-test:
+	cd web && npm test
+
+web-test-e2e:
+	cd web && npm run test:e2e
+
 ## ── Clean ────────────────────────────────────────────────────────────────────
 
 clean:
-	rm -rf bin/ $(COVERAGE) coverage.html
+	rm -rf bin/ $(COVERAGE) coverage.html web/dist/
 
 ## ── Help ─────────────────────────────────────────────────────────────────────
 
@@ -110,4 +130,9 @@ help:
 	@echo "  podman-logs      Tail api logs"
 	@echo "  podman-clean     Stop services and remove volumes"
 	@echo "  clean            Remove build artifacts"
+	@echo "  web-install      Install frontend npm dependencies"
+	@echo "  web-dev          Start Vite dev server (hot reload)"
+	@echo "  web-build        Build frontend to web/dist/"
+	@echo "  web-test         Run Vitest unit tests"
+	@echo "  web-test-e2e     Run Playwright e2e tests"
 	@echo ""

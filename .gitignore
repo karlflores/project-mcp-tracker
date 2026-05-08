@@ -64,3 +64,11 @@ $RECYCLE.BIN/
 PROMPTS.md
 
 *.txt
+
+# ── Frontend ──────────────────────────────────────────────────────────────────
+web/node_modules/
+web/dist/
+web/.env
+!web/.env.example
+web/playwright-report/
+web/test-results/

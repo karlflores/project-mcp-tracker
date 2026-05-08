@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -140,7 +141,11 @@ func run() error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handleHealth(pool))
 	mux.Handle("GET /api/v1/ws", wsHandler)
-	mux.Handle("/", chiRouter)
+	mux.Handle("/api/", chiRouter)
+	if cfg.WebDistDir != "" {
+		slog.Info("serving frontend", "dir", cfg.WebDistDir)
+		mux.Handle("/", spaHandler(cfg.WebDistDir))
+	}
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", cfg.Port),
@@ -228,6 +233,20 @@ func handleHealth(db pinger) http.HandlerFunc {
 		}
 		fmt.Fprint(w, `{"status":"ok","db":"ok"}`)
 	}
+}
+
+// spaHandler serves a React SPA: static files for known paths, index.html for all others.
+func spaHandler(distDir string) http.Handler {
+	fileServer := http.FileServer(http.Dir(distDir))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := distDir + r.URL.Path
+		_, err := os.Stat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			http.ServeFile(w, r, distDir+"/index.html")
+			return
+		}
+		fileServer.ServeHTTP(w, r)
+	})
 }
 
 func newLogger(cfg config.Config) *slog.Logger {
