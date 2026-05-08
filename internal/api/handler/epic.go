@@ -17,6 +17,7 @@ type epicService interface {
 	ListByProject(ctx context.Context, projectID uuid.UUID) ([]*domain.Epic, error)
 	Update(ctx context.Context, id uuid.UUID, input domain.UpdateEpicInput) (*domain.Epic, error)
 	Delete(ctx context.Context, id uuid.UUID) error
+	UpdateStatus(ctx context.Context, id uuid.UUID, status domain.EpicStatus) (*domain.Epic, error)
 	Move(ctx context.Context, id uuid.UUID, targetIndex int) error
 	BulkReorder(ctx context.Context, projectID uuid.UUID, orderedIDs []uuid.UUID) error
 }
@@ -42,6 +43,7 @@ func (h *epicHandler) StandaloneRoutes() func(r chi.Router) {
 		r.Get("/{id}", h.handleGet)
 		r.Put("/{id}", h.handleUpdate)
 		r.Delete("/{id}", h.handleDelete)
+		r.Patch("/{id}/status", h.handleUpdateStatus)
 		r.Patch("/{id}/reorder", h.handleMove)
 	}
 }
@@ -132,6 +134,28 @@ func (h *epicHandler) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *epicHandler) handleUpdateStatus(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "invalid epic id")
+		return
+	}
+	var body domain.UpdateEpicStatusInput
+	if err := bindJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", fmt.Sprintf("handler/epic: handleUpdateStatus: decode: %v", err))
+		return
+	}
+	if !validateStruct(w, &body) {
+		return
+	}
+	e, err := h.svc.UpdateStatus(r.Context(), id, body.Status)
+	if err != nil {
+		mapServiceError(w, fmt.Errorf("handler/epic: handleUpdateStatus: UpdateStatus: %w", err))
+		return
+	}
+	writeOK(w, e)
 }
 
 func (h *epicHandler) handleMove(w http.ResponseWriter, r *http.Request) {

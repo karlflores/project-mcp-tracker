@@ -74,6 +74,17 @@ func (s *TaskService) UpdateStatus(ctx context.Context, id uuid.UUID, status dom
 	return t, nil
 }
 
+func (s *TaskService) BulkUpdateStatus(ctx context.Context, ids []uuid.UUID, status domain.TaskStatus) ([]*domain.Task, error) {
+	if !status.Valid() {
+		return nil, fmt.Errorf("service/task: BulkUpdateStatus: invalid status %q: %w", status, ErrInvalidStatus)
+	}
+	tasks, err := s.repo.BulkUpdateStatus(ctx, ids, status)
+	if err != nil {
+		return nil, fmt.Errorf("service/task: BulkUpdateStatus: %w", err)
+	}
+	return tasks, nil
+}
+
 func (s *TaskService) Move(ctx context.Context, id uuid.UUID, featureID uuid.UUID, targetIndex int) error {
 	if err := s.repo.Move(ctx, id, featureID, targetIndex); err != nil {
 		return fmt.Errorf("service/task: Move: %w", err)

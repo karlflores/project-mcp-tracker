@@ -17,6 +17,7 @@ import (
 
 	"github.com/karlf/project-mcp-tracker/internal/api"
 	"github.com/karlf/project-mcp-tracker/internal/config"
+	"github.com/karlf/project-mcp-tracker/internal/realtime"
 	pgstore "github.com/karlf/project-mcp-tracker/internal/repository/postgres"
 	"github.com/karlf/project-mcp-tracker/internal/service"
 	mcpserver "github.com/karlf/project-mcp-tracker/mcp"
@@ -131,8 +132,14 @@ func run() error {
 	}
 	chiRouter := api.NewRouter(apiSvcs, apiRepos, corsOrigins, slog.Default())
 
+	// --- Real-time hub + notifier ---
+	hub := realtime.NewHub()
+	notifier := realtime.NewNotifier(cfg.DBURL, hub)
+	wsHandler := realtime.NewWebSocketHandler(hub)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handleHealth(pool))
+	mux.Handle("GET /api/v1/ws", wsHandler)
 	mux.Handle("/", chiRouter)
 
 	srv := &http.Server{
@@ -148,6 +155,20 @@ func run() error {
 	slog.Info("mcp server starting", "port", cfg.MCPPort, "transport", cfg.MCPTransport)
 
 	eg, egCtx := errgroup.WithContext(ctx)
+
+	// Start real-time hub.
+	eg.Go(func() error {
+		hub.Run(egCtx)
+		return nil
+	})
+
+	// Start Postgres LISTEN notifier.
+	eg.Go(func() error {
+		if err := notifier.Run(egCtx); err != nil {
+			return fmt.Errorf("realtime notifier: %w", err)
+		}
+		return nil
+	})
 
 	// Start HTTP server.
 	eg.Go(func() error {

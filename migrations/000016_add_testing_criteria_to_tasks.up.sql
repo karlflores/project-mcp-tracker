@@ -1,0 +1,1 @@
+ALTER TABLE tasks ADD COLUMN testing_criteria TEXT NOT NULL DEFAULT '';

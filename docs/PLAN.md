@@ -798,40 +798,40 @@ Fix structural gaps in the MCP tool layer that block agents from efficiently sco
 Incremental improvements surfaced by agent-in-the-loop testing. Each item reduces friction in a real agentic coding session. Items are ordered by implementation complexity (low → high); tackle them individually.
 
 **13.1 — Bulk task status update**
-- Add `BulkUpdateStatus(ctx, ids []uuid.UUID, status TaskStatus) ([]*Task, error)` to `TaskService` and `TaskRepository`
-- Postgres: `UPDATE tasks SET status=$1, updated_at=now() WHERE id = ANY($2) RETURNING ...`
-- REST: `PATCH /tasks/status` with body `{ "ids": [...], "status": "completed" }`
-- MCP tool: `bulk_update_task_status(ids[], status)` — returns updated tasks
-- OpenAPI + handler tests
+- [x] Add `BulkUpdateStatus(ctx, ids []uuid.UUID, status TaskStatus) ([]*Task, error)` to `TaskService` and `TaskRepository`
+- [x] Postgres: `UPDATE tasks SET status=$1, updated_at=now() WHERE id = ANY($2) RETURNING ...`
+- [x] REST: `PATCH /tasks/status` with body `{ "ids": [...], "status": "completed" }`
+- [x] MCP tool: `bulk_update_task_status(ids[], status)` — returns updated tasks
+- [x] Handler tests
 
 **13.2 — Testing criteria on tasks**
-- Migration: add `testing_criteria TEXT NOT NULL DEFAULT ''` to `tasks`
-- Add `TestingCriteria string` to `domain.Task`, `CreateTaskInput`, `UpdateTaskInput`
-- Update `taskColumns` constant in postgres repo + scan + insert + update queries
-- Expose in REST handler (already passes through `UpdateTaskInput`)
-- Expose in MCP `create_task` + `update_task` tools (add `testing_criteria` string param)
-- OpenAPI schema update
+- [x] Migration: add `testing_criteria TEXT NOT NULL DEFAULT ''` to `tasks`
+- [x] Add `TestingCriteria string` to `domain.Task`, `CreateTaskInput`, `UpdateTaskInput`
+- [x] Update `taskColumns` constant in postgres repo + scan + insert + update queries
+- [x] Expose in REST handler (passes through `UpdateTaskInput`)
+- [x] Expose in MCP `create_task` + `update_task` tools (add `testing_criteria` string param)
 
 **13.3 — Timestamps on export**
-- Update `ExportService` Markdown template to render `created_at` on features and `updated_at` on tasks when non-zero
-- Format: `Created: 2025-01-15` / `Updated: 2025-01-20` in italics beneath each entry
-- No schema or service changes needed — timestamps already on all domain types
+- [x] Update `ExportService` to render `created_at` on features and `updated_at` on tasks when non-zero
+- [x] Format: `*Created: YYYY-MM-DD*` on feature headers; `— *Updated: YYYY-MM-DD*` appended to task lines
+- [x] Extracted `writeTaskLine` helper to DRY all three task-writing sites
 
 **13.4 — Duplicate project name warning**
-- In `ProjectService.Create`: before insert, call `repo.ExistsByName(ctx, name)` — returns bool
-- Add `ExistsByName(ctx context.Context, name string) (bool, error)` to `ProjectRepository` interface and Postgres impl
-- If true, return a wrapped sentinel error `ErrDuplicateProjectName` (HTTP 409 / MCP error)
-- Unit test: mock returns true, verify service surfaces the error
+- [x] Add `ExistsByName(ctx context.Context, name string) (bool, error)` to `ProjectRepository` interface and Postgres impl
+- [x] Add `ErrDuplicateProjectName` sentinel to `service/errors.go`
+- [x] `ProjectService.Create` calls `ExistsByName` before insert; returns sentinel on duplicate
+- [x] `handler/errors.go` maps `ErrDuplicateProjectName` → HTTP 409
+- [x] Unit tests: mock returns true, verify sentinel is surfaced; mock name-check error; happy path
 
 **13.5 — Epic status field**
-- Migration: add `status TEXT NOT NULL DEFAULT 'not_started'` + check constraint to `epics`
-- Domain: add `EpicStatus` type + constants (`not_started | in_progress | completed | failed`), add `Status EpicStatus` to `Epic`; add `Status *EpicStatus` to `CreateEpicInput` + `UpdateEpicInput`; add `UpdateEpicStatusInput`
-- Update `epicColumns`, scan, insert, update queries in postgres repo
-- Add `UpdateStatus(ctx, id, status) (*Epic, error)` to `EpicService` + `EpicRepository`
-- REST: `PATCH /epics/{id}/status` endpoint
-- MCP tool: `update_epic_status(epic_id, status)` tool
-- Update `list_epics` / `batch_create_epics` to accept and return status
-- OpenAPI schema + handler test
+- [x] Migration: add `status TEXT NOT NULL DEFAULT 'not_started'` + check constraint to `epics`
+- [x] Domain: `EpicStatus` type + constants + `Valid()`, `Status EpicStatus` on `Epic`, `Status *EpicStatus` on inputs, `UpdateEpicStatusInput`
+- [x] Update `epicColumns`, scan, insert (`COALESCE` default), update queries in postgres repo
+- [x] Add `UpdateStatus(ctx, id, status) (*Epic, error)` to `EpicRepository` + Postgres impl
+- [x] Add `UpdateStatus` to `EpicService` with status validation
+- [x] REST: `PATCH /epics/{id}/status` endpoint
+- [x] MCP tool: `update_epic_status(epic_id, status)` tool; `create_epic` + `update_epic` accept optional `status` param
+- [x] Handler + service tests
 
 ---
 
@@ -841,6 +841,307 @@ Incremental improvements surfaced by agent-in-the-loop testing. Each item reduce
 2. **Authentication**: For local use, no auth initially. For cloud deployment, a simple API-key header middleware should be added in Phase 9 or as Phase 10. Worth scaffolding the middleware slot now even if it's a passthrough.
 3. ~~**Git operations**~~: **Resolved — metadata only** for v1. The agent creates branches and commits; the tracker stores `branch_name`, `base_branch`, `commit_hash`, and `project.working_branch`. Real `git` shell-out is a future phase.
 4. ~~**Order of MCP vs HTTP**~~: **Resolved — both start concurrently** in separate `errgroup` goroutines within the same process. HTTP on `:8080`, MCP on `:8081`. The service layer is fully initialized before either server starts, so order is irrelevant.
+
+---
+
+### Phase 14 — Real-time Push Infrastructure
+
+Adds a WebSocket endpoint to the Go API that broadcasts live mutations to connected frontend clients using Postgres `LISTEN/NOTIFY`. Agents and the REST API both trigger notifications; the frontend receives typed events and updates its UI without polling.
+
+**Design decisions:**
+- Postgres triggers call `pg_notify('tracker_events', <json payload>)` on INSERT/UPDATE/DELETE for the five main tables (projects, features, tasks, backlog, epics). Payload is `{ "table": "tasks", "action": "update", "id": "<uuid>", "project_id": "<uuid>" }`.
+- A single persistent `pgx.Conn` (not pool) runs `LISTEN tracker_events` and fans out received notifications to an in-memory hub.
+- The hub keeps one channel per WebSocket connection; when a notification arrives the hub broadcasts to all channels currently subscribed to that `project_id`.
+- The WebSocket endpoint is `GET /api/v1/ws?project_id={id}` — the frontend connects once per active project view. No auth in v1 (matches REST policy).
+- Messages to the client are JSON: `{ "event": "task.updated", "id": "<uuid>", "project_id": "<uuid>" }`. The frontend reacts by re-fetching the affected resource, keeping the broadcast payload minimal (no full entity in the wire message).
+- The notifier goroutine and hub run inside the same `errgroup` as the HTTP and MCP servers so clean shutdown is guaranteed.
+
+**Repository layout additions:**
+```
+internal/
+└── realtime/
+    ├── hub.go          # Hub: register/unregister connections, fan-out by project_id
+    ├── notifier.go     # pgx LISTEN loop → publishes to hub
+    └── handler.go      # WebSocket HTTP upgrade handler (uses gorilla/websocket)
+```
+
+**Tasks:**
+- [x] **14.1** — Migration: add `tracker_events` notify trigger function + triggers on `projects`, `epics`, `features`, `tasks`, `backlog_items` tables (INSERT/UPDATE/DELETE each). Payload JSON: `table`, `action`, `id`, `project_id`.
+- [x] **14.2** — `internal/realtime/hub.go`: `Hub` struct with `Subscribe(projectID, ch)`, `Unsubscribe(ch)`, `Broadcast(event Event)`, `Run(ctx)` loop (select over register/unregister/broadcast channels). One goroutine per hub.
+- [x] **14.3** — `internal/realtime/notifier.go`: `Notifier` that acquires a dedicated `pgx.Conn` (not from the pool), calls `LISTEN tracker_events`, loops on `conn.WaitForNotification(ctx)`, parses JSON payload, calls `hub.Broadcast`. Exits cleanly when `ctx` is cancelled.
+- [x] **14.4** — `internal/realtime/handler.go`: `WebSocketHandler` — upgrades HTTP to WebSocket via `gorilla/websocket`, registers a buffered channel with hub keyed by `project_id` query param, writes incoming hub events as JSON to the socket, handles client disconnect/unregister.
+- [x] **14.5** — Wire `Hub`, `Notifier`, and `WebSocketHandler` into `cmd/api/main.go` — start hub and notifier as `errgroup` goroutines; mount `GET /api/v1/ws` in router (no auth middleware for v1).
+- [x] **14.6** — Unit tests for `Hub`: table-driven tests covering subscribe, unsubscribe, broadcast to single subscriber, broadcast to multiple subscribers with different project filters, broadcast with no subscribers (no panic).
+- [x] **14.7** — Unit tests for `WebSocketHandler` using `httptest` + `gorilla/websocket` test dialer: connects, receives a broadcast event, disconnects cleanly.
+- [x] **14.8** — Add `gorilla/websocket` to `go.mod`; add `GET /api/v1/ws` to CORS allowed origins in middleware config.
+- [x] **14.9** — Update `docker-compose.yml` and `Dockerfile` to document the WebSocket port (same `:8080` — no separate port needed, HTTP upgrade is in-band).
+- [x] **14.10** — Add WebSocket connection to OpenAPI spec as a separate `asyncapi`-style comment block (no formal AsyncAPI tooling — a markdown section in `README.md` is sufficient).
+- [x] **14.11** — Smoke test extension: `scripts/smoke_test.sh` — add a brief `websocat` or `wscat` ping to verify the WS endpoint upgrades cleanly.
+
+---
+
+### Phase 15 — Frontend Application
+
+A React single-page application served as static files from the Go API container (production) and via Vite dev server (development). It provides a full visual interface for tracking project plans in real time as agents work on them, with export/import, manual editing, and a rich dependency graph view.
+
+**Design decisions:**
+- **Framework**: React 18 + TypeScript + Vite. SPA with React Router v6 for client-side routing.
+- **Styling**: Tailwind CSS v3 + shadcn/ui component library (Radix UI primitives). JetBrains Mono as the sole typeface (loaded via `@fontsource/jetbrains-mono`). Light/dark mode via Tailwind `darkMode: 'class'` + a `ThemeProvider` context that persists choice to `localStorage`.
+- **Data fetching**: TanStack Query (React Query) v5 — automatic caching, background refetch, and optimistic updates. All API calls go through a typed `apiClient` (thin `fetch` wrapper with base URL from env).
+- **Real-time**: A `useWebSocket` hook connects to `GET /api/v1/ws?project_id={id}` once per project view. On event receipt it calls `queryClient.invalidateQueries` for the affected resource — keeping WebSocket logic decoupled from UI components.
+- **Graph visualisation**: React Flow v12 — purpose-built for node/edge diagrams in React, supports custom nodes, layout via `dagre`, zoom/pan, and export to PNG/SVG. Used for the dependency graph view.
+- **State**: TanStack Query is the primary server-state store. Minimal client state (selected project, theme, sidebar open/closed) lives in Zustand.
+- **Testing**: Vitest + React Testing Library for component unit tests (each component file has a co-located `*.test.tsx`). Playwright for end-to-end tests that spin up the full Docker stack.
+- **Serving**: Vite builds to `web/dist/`. The Go server detects if `WEB_DIST_DIR` env var is set and serves the directory as a SPA (all 404s → `index.html`) under `/`. The Docker image copies `web/dist/` into the runtime stage.
+- **Component rules**: Every component lives in its own `.tsx` file. Components have a single visual responsibility. Shared styling lives in Tailwind `cn()` utility + shadcn variants — never inline style objects. No component exceeds ~150 lines; complex components are split into sub-components in the same directory.
+
+**Repository layout additions:**
+```
+web/
+├── src/
+│   ├── components/
+│   │   ├── ui/                    # re-exported / lightly extended shadcn primitives
+│   │   │   ├── Button.tsx
+│   │   │   ├── Badge.tsx
+│   │   │   ├── Card.tsx
+│   │   │   ├── Dialog.tsx
+│   │   │   ├── DropdownMenu.tsx
+│   │   │   ├── Input.tsx
+│   │   │   ├── Select.tsx
+│   │   │   ├── Textarea.tsx
+│   │   │   ├── Tooltip.tsx
+│   │   │   ├── Tabs.tsx
+│   │   │   ├── Separator.tsx
+│   │   │   ├── ScrollArea.tsx
+│   │   │   └── Skeleton.tsx
+│   │   ├── layout/
+│   │   │   ├── AppShell.tsx       # root layout: sidebar + main content area
+│   │   │   ├── Sidebar.tsx        # project list nav + collapse toggle
+│   │   │   ├── TopBar.tsx         # breadcrumb + theme toggle + export button
+│   │   │   └── PageContainer.tsx  # max-width + padding wrapper
+│   │   ├── common/
+│   │   │   ├── StatusBadge.tsx    # colour-coded badge for task/feature status enums
+│   │   │   ├── PriorityBadge.tsx  # colour-coded badge for priority enums
+│   │   │   ├── TypeBadge.tsx      # [FEATURE] / [PHASE] badge
+│   │   │   ├── EmptyState.tsx     # icon + message for empty list views
+│   │   │   ├── ErrorState.tsx     # error boundary fallback
+│   │   │   ├── LoadingSkeleton.tsx
+│   │   │   ├── ConfirmDialog.tsx  # reusable delete/destructive confirm modal
+│   │   │   ├── MarkdownViewer.tsx # renders markdown fields (react-markdown)
+│   │   │   ├── MarkdownEditor.tsx # textarea with preview toggle
+│   │   │   ├── InlineEdit.tsx     # click-to-edit text field (used for names)
+│   │   │   ├── SortableList.tsx   # drag-to-reorder wrapper (dnd-kit)
+│   │   │   └── ConnectionIndicator.tsx  # WS live / disconnected status dot
+│   │   ├── project/
+│   │   │   ├── ProjectCard.tsx
+│   │   │   ├── ProjectStatusSelect.tsx
+│   │   │   ├── ProjectFormDialog.tsx   # create/edit modal
+│   │   │   ├── ProjectGoalList.tsx
+│   │   │   ├── ProjectGoalItem.tsx
+│   │   │   ├── TechStackTable.tsx
+│   │   │   ├── TechStackRow.tsx
+│   │   │   ├── DecisionList.tsx
+│   │   │   └── DecisionItem.tsx
+│   │   ├── epic/
+│   │   │   ├── EpicSection.tsx    # collapsible epic header with feature list inside
+│   │   │   ├── EpicFormDialog.tsx
+│   │   │   └── EpicStatusSelect.tsx
+│   │   ├── feature/
+│   │   │   ├── FeatureCard.tsx    # summary card used in roadmap/list views
+│   │   │   ├── FeatureDetail.tsx  # full detail panel (criteria, notes, branch)
+│   │   │   ├── FeatureFormDialog.tsx
+│   │   │   ├── FeatureStatusSelect.tsx
+│   │   │   ├── BranchInfoBadge.tsx
+│   │   │   ├── TaskProgressBar.tsx
+│   │   │   └── UserStoryList.tsx
+│   │   ├── task/
+│   │   │   ├── TaskItem.tsx       # single row in a task list
+│   │   │   ├── TaskList.tsx       # ordered list with drag-to-reorder
+│   │   │   ├── TaskFormDialog.tsx
+│   │   │   └── TaskStatusToggle.tsx
+│   │   ├── graph/
+│   │   │   ├── DependencyGraph.tsx      # React Flow canvas wrapper
+│   │   │   ├── GraphNode.tsx            # custom React Flow node (feature card in graph)
+│   │   │   ├── GraphEdge.tsx            # custom edge with kind label (blocks / relates_to)
+│   │   │   ├── GraphLegend.tsx          # coupling/cluster legend
+│   │   │   ├── GraphControls.tsx        # zoom reset, fit-view, export PNG buttons
+│   │   │   ├── GraphFilterBar.tsx       # filter by epic, status, scope
+│   │   │   ├── ClusterHighlight.tsx     # visual overlay for connected component clusters
+│   │   │   └── CriticalPathHighlight.tsx # highlights the longest topological chain
+│   │   └── backlog/
+│   │       ├── BacklogItemCard.tsx
+│   │       ├── BacklogList.tsx
+│   │       ├── BacklogFormDialog.tsx
+│   │       ├── BacklogStatusSelect.tsx
+│   │       └── BacklogPromoteDialog.tsx # promote backlog item → feature
+│   ├── pages/
+│   │   ├── ProjectsPage.tsx       # /projects — list all projects
+│   │   ├── ProjectPage.tsx        # /projects/:id — roadmap + epics + features
+│   │   ├── FeaturePage.tsx        # /projects/:id/features/:featureId — full detail
+│   │   ├── GraphPage.tsx          # /projects/:id/graph — dependency graph view
+│   │   ├── BacklogPage.tsx        # /projects/:id/backlog
+│   │   ├── DocumentsPage.tsx      # /projects/:id/documents
+│   │   └── NotFoundPage.tsx
+│   ├── hooks/
+│   │   ├── useWebSocket.ts        # connects to /api/v1/ws, invalidates queries on event
+│   │   ├── useTheme.ts            # reads/writes theme to localStorage, toggles class on <html>
+│   │   ├── useProject.ts          # convenience wrapper for project query + mutations
+│   │   ├── useFeatures.ts
+│   │   ├── useTasks.ts
+│   │   ├── useGraph.ts            # fetches graph data + computes React Flow nodes/edges
+│   │   └── useExport.ts           # triggers export and downloads the markdown file
+│   ├── lib/
+│   │   ├── api.ts                 # typed fetch client (base URL from VITE_API_URL env var)
+│   │   ├── queryClient.ts         # TanStack Query client singleton
+│   │   ├── ws.ts                  # WebSocket singleton manager (reconnect logic)
+│   │   ├── cn.ts                  # clsx + tailwind-merge utility
+│   │   └── graphLayout.ts         # dagre layout computation for React Flow
+│   ├── store/
+│   │   └── uiStore.ts             # Zustand: selected project, sidebar state, theme preference
+│   ├── types/
+│   │   └── api.ts                 # TypeScript interfaces mirroring all domain types
+│   ├── App.tsx
+│   └── main.tsx
+├── tests/
+│   ├── unit/                      # co-located *.test.tsx files in src/ are preferred; this dir for shared test utils
+│   │   └── setup.ts               # Vitest setup: jsdom, @testing-library/jest-dom
+│   └── e2e/
+│       ├── playwright.config.ts
+│       ├── projects.spec.ts
+│       ├── features.spec.ts
+│       ├── tasks.spec.ts
+│       ├── graph.spec.ts
+│       └── realtime.spec.ts       # WS push — creates a task via REST, asserts UI updates without reload
+├── index.html
+├── vite.config.ts
+├── tailwind.config.ts
+├── components.json                # shadcn/ui config
+├── tsconfig.json
+└── package.json
+```
+
+**Tasks:**
+
+#### 15.A — Project setup & tooling
+- [ ] **15.A.1** — Scaffold Vite + React + TypeScript project in `web/` (`npm create vite@latest web -- --template react-ts`); add to `.gitignore` (`web/node_modules`, `web/dist`).
+- [ ] **15.A.2** — Install and configure Tailwind CSS v3 (`tailwind.config.ts`, `postcss.config.js`); set `darkMode: 'class'`; add `@fontsource/jetbrains-mono` and apply as default `font-family` in `tailwind.config.ts` and `index.css`.
+- [ ] **15.A.3** — Install and configure shadcn/ui (`components.json` with `baseColor: slate`, `cssVariables: true`); add required shadcn components: Button, Badge, Card, Dialog, DropdownMenu, Input, Select, Textarea, Tooltip, Tabs, Separator, ScrollArea, Skeleton.
+- [ ] **15.A.4** — Install remaining dependencies: `@tanstack/react-query` v5, `react-router-dom` v6, `zustand`, `reactflow` (React Flow v12), `@xyflow/react`, `dagre`, `@types/dagre`, `dnd-kit` (`@dnd-kit/core`, `@dnd-kit/sortable`), `react-markdown`, `clsx`, `tailwind-merge`, `lucide-react`.
+- [ ] **15.A.5** — Install dev + test dependencies: `vitest`, `@vitest/ui`, `@testing-library/react`, `@testing-library/jest-dom`, `@testing-library/user-event`, `msw` (Mock Service Worker for API mocking in tests), `playwright`, `@playwright/test`; configure `vite.config.ts` for Vitest (jsdom environment, setupFiles).
+- [ ] **15.A.6** — Add `VITE_API_URL` env var to `.env.example`; document that it defaults to `http://localhost:8080` for local dev.
+- [ ] **15.A.7** — Update `Makefile` with `web-install`, `web-dev`, `web-build`, `web-test`, `web-test-e2e` targets.
+- [ ] **15.A.8** — Update `Dockerfile` to add a frontend build stage: `node:22-alpine` → `npm ci && npm run build` in `web/` → copy `web/dist/` into the Go runtime stage at `/app/web/dist/`.
+- [ ] **15.A.9** — Update Go `cmd/api/main.go` and router to serve `web/dist/` as SPA static files when `WEB_DIST_DIR` env var is set (`fs.Sub`, `http.FileServer`, catch-all 404 → `index.html`).
+- [ ] **15.A.10** — Update `docker-compose.yml`: add `WEB_DIST_DIR=/app/web/dist` env var to the `api` service so the UI is accessible at `http://localhost:8080/` in production mode.
+
+#### 15.B — Foundation layer (lib, types, store)
+- [ ] **15.B.1** — `src/types/api.ts`: TypeScript interfaces for all domain types (Project, Epic, Feature, Task, BacklogItem, Document, Gap, FeatureDependency, GraphResponse, RoadmapView, etc.) and all API response envelopes (`ApiResponse<T>`, `ApiError`).
+- [ ] **15.B.2** — `src/lib/api.ts`: typed `apiClient` with `get<T>`, `post<T>`, `put<T>`, `patch<T>`, `delete<T>` methods — wraps `fetch`, applies `Content-Type: application/json`, reads `data` from envelope, throws typed `ApiError` on error responses.
+- [ ] **15.B.3** — `src/lib/cn.ts`: export `cn(...classes)` using `clsx` + `tailwind-merge`.
+- [ ] **15.B.4** — `src/lib/queryClient.ts`: configure TanStack Query client (staleTime 30 s, retry 2, error boundary enabled).
+- [ ] **15.B.5** — `src/lib/ws.ts`: `WebSocketManager` class with `connect(projectId)`, `disconnect()`, `onMessage(cb)` — handles exponential-backoff reconnect (max 5 attempts) and exposes a cleanup function for React `useEffect`.
+- [ ] **15.B.6** — `src/lib/graphLayout.ts`: `computeLayout(nodes, edges)` using `dagre` with LR direction — returns React Flow `nodes` with computed `position` — pure function, fully unit-testable.
+- [ ] **15.B.7** — `src/store/uiStore.ts`: Zustand store with `selectedProjectId`, `sidebarOpen`, `theme ('light'|'dark')`, `setTheme`, `toggleSidebar`.
+- [ ] **15.B.8** — Unit tests for `api.ts` (MSW handlers for success and error responses), `cn.ts`, `graphLayout.ts` (dagre output positions for a small graph).
+
+#### 15.C — Common components
+- [ ] **15.C.1** — `StatusBadge.tsx`: maps `not_started | in_progress | completed | failed` to Tailwind colour variants via a lookup object; uses shadcn `Badge`. Test: renders correct label and colour class for each status value.
+- [ ] **15.C.2** — `PriorityBadge.tsx`: maps `low | medium | high | critical` to colour variants. Test: all four values.
+- [ ] **15.C.3** — `TypeBadge.tsx`: `[FEATURE]` vs `[PHASE]` badge. Test: both values render correct text.
+- [ ] **15.C.4** — `EmptyState.tsx`: icon slot + title + optional description + optional action button. No logic. Test: renders title and action button when provided.
+- [ ] **15.C.5** — `ErrorState.tsx`: error message display with optional retry button. Test: displays error message, calls `onRetry` when button clicked.
+- [ ] **15.C.6** — `LoadingSkeleton.tsx`: configurable rows of animated Skeleton bars. Test: renders the requested number of skeleton rows.
+- [ ] **15.C.7** — `ConfirmDialog.tsx`: wraps shadcn Dialog; accepts `title`, `description`, `onConfirm`, `onCancel`, `isOpen`; confirm button is destructive variant. Test: calls `onConfirm` on confirm click, calls `onCancel` on cancel.
+- [ ] **15.C.8** — `MarkdownViewer.tsx`: renders a markdown string via `react-markdown` with prose Tailwind classes. Test: renders heading and paragraph nodes from input.
+- [ ] **15.C.9** — `MarkdownEditor.tsx`: textarea with a "Preview" toggle tab that shows `MarkdownViewer`. Test: switching to preview renders markdown; switching back shows textarea with original value.
+- [ ] **15.C.10** — `InlineEdit.tsx`: shows text as a clickable label; on click renders an Input; on blur or Enter commits value via `onChange` callback; on Escape cancels. Test: enter edit mode on click, commit on Enter, cancel on Escape.
+- [ ] **15.C.11** — `SortableList.tsx`: wraps `@dnd-kit/sortable`; accepts `items`, `renderItem`, `onReorder` — calls `onReorder(newOrder)` after drag ends. Test: drag event triggers `onReorder` with updated ID array.
+- [ ] **15.C.12** — `ConnectionIndicator.tsx`: green dot labelled "Live" when WS connected, amber "Reconnecting" when retrying, red "Offline" when disconnected. Props: `status: 'connected'|'reconnecting'|'disconnected'`. Test: all three states render correct label.
+
+#### 15.D — Custom hooks
+- [ ] **15.D.1** — `useWebSocket.ts`: uses `WebSocketManager` from `lib/ws.ts`; on message received, calls `queryClient.invalidateQueries` keyed by the event's `table` + `project_id`; returns `status: 'connected'|'reconnecting'|'disconnected'`. Test (Vitest): mock WS manager, verify `invalidateQueries` called on message with matching project.
+- [ ] **15.D.2** — `useTheme.ts`: reads initial theme from `uiStore`; on mount, applies class `dark` to `document.documentElement`; exposes `theme` and `toggleTheme`. Test: `toggleTheme` changes `document.documentElement` class.
+- [ ] **15.D.3** — `useProject.ts`: wraps TanStack Query hooks for `GET /projects/:id`, `PUT /projects/:id`, `PATCH /projects/:id/status`, `PATCH /projects/:id/working-branch`. Returns `project`, `isLoading`, `updateProject`, `updateStatus` etc. Test: MSW mock, verify loading and success states.
+- [ ] **15.D.4** — `useFeatures.ts`: list + CRUD mutations for features under a project; includes optimistic update for status change. Test: optimistic update reverts on error.
+- [ ] **15.D.5** — `useTasks.ts`: list + CRUD mutations for tasks under a feature; optimistic status toggle. Test: same pattern.
+- [ ] **15.D.6** — `useGraph.ts`: fetches `GET /projects/:id/graph`, `GET /projects/:id/graph/order`, `GET /projects/:id/graph/independent-sets`; calls `computeLayout` and returns ready-to-use React Flow `nodes` and `edges`. Test: mock graph response, verify nodes include computed positions.
+- [ ] **15.D.7** — `useExport.ts`: calls `GET /projects/:id/export`, triggers browser download of the returned markdown string as `<project-name>.md`. Test: verify download triggered with correct filename.
+
+#### 15.E — Layout components
+- [ ] **15.E.1** — `AppShell.tsx`: renders `Sidebar` (collapsible) + `<main>` content area side by side. Reads `sidebarOpen` from `uiStore`. Applies `dark` class at root when theme is dark. Test: sidebar visible/hidden based on store state.
+- [ ] **15.E.2** — `Sidebar.tsx`: renders project list from TanStack Query; highlights active project; collapse toggle updates `uiStore.sidebarOpen`. Test: clicking collapse calls `toggleSidebar`.
+- [ ] **15.E.3** — `TopBar.tsx`: breadcrumb navigation (project → feature name), theme toggle using `useTheme`, export button using `useExport`, `ConnectionIndicator` showing WS status. Test: theme toggle calls `toggleTheme`.
+- [ ] **15.E.4** — `PageContainer.tsx`: stateless wrapper — `max-w-7xl mx-auto px-4 py-6`. No test needed.
+
+#### 15.F — Project components
+- [ ] **15.F.1** — `ProjectCard.tsx`: shows name, status badge, description excerpt, feature progress (`completed/total`). Clickable → navigates to `ProjectPage`. Test: renders all fields, click navigates.
+- [ ] **15.F.2** — `ProjectStatusSelect.tsx`: shadcn Select listing all valid statuses; calls `onStatusChange(status)`. Test: selecting an option calls callback with value.
+- [ ] **15.F.3** — `ProjectFormDialog.tsx`: create/edit modal with fields for name, description (markdown editor), status, default branch, DoD, DoR. Validates required fields. On submit calls `onSubmit(input)`. Test: submit with empty name shows validation error; valid submit calls `onSubmit`.
+- [ ] **15.F.4** — `ProjectGoalList.tsx`: lists `ProjectGoal` items, each with a checkbox for achieved state and a delete button; renders `SortableList` for drag-to-reorder. Calls `onGoalAchieved`, `onGoalDelete`, `onReorder`. Test: checking checkbox calls `onGoalAchieved`.
+- [ ] **15.F.5** — `ProjectGoalItem.tsx`: single goal row — checkbox, description text (`InlineEdit`), delete icon. Test: inline edit commits on Enter.
+- [ ] **15.F.6** — `TechStackTable.tsx`: table of `TechStackEntry` rows, add-row button, drag-to-reorder rows. Test: renders all entries; add button triggers `onAdd`.
+- [ ] **15.F.7** — `TechStackRow.tsx`: concern, choice, rationale cells — all `InlineEdit`; delete button. Test: editing concern calls `onChange`.
+- [ ] **15.F.8** — `DecisionList.tsx`: filterable (by status) list of decisions. Test: filter by "open" hides decided items.
+- [ ] **15.F.9** — `DecisionItem.tsx`: title, status badge, description, outcome section (shown if decided/deferred); "Resolve" and "Defer" action buttons. Test: clicking Resolve calls `onResolve`.
+
+#### 15.G — Epic & Feature components
+- [ ] **15.G.1** — `EpicSection.tsx`: collapsible accordion-style section — header with epic name, status badge, count of features; body contains sorted `FeatureCard` list with drag-to-reorder. Test: collapsed by default; click header expands.
+- [ ] **15.G.2** — `EpicFormDialog.tsx`: create/edit modal for name, description, status. Test: submit calls `onSubmit` with form values.
+- [ ] **15.G.3** — `EpicStatusSelect.tsx`: same pattern as `ProjectStatusSelect` but for `EpicStatus`. Test: option select calls callback.
+- [ ] **15.G.4** — `FeatureCard.tsx`: compact card — type badge, name, status badge, task progress bar, branch info badge, epic label. Clickable → `FeaturePage`. Test: renders all fields present in props.
+- [ ] **15.G.5** — `FeatureDetail.tsx`: full detail view panel — name (InlineEdit), description (MarkdownEditor), status select, success criteria, testing criteria, notes, branch info, task list, user story list. Test: renders markdown fields; status change calls `onStatusChange`.
+- [ ] **15.G.6** — `FeatureFormDialog.tsx`: create/edit modal — name, description, type (feature/phase), epic selector, branch name, success criteria, testing criteria, notes. Test: required field validation.
+- [ ] **15.G.7** — `FeatureStatusSelect.tsx`: status select for features. Test: all status options present.
+- [ ] **15.G.8** — `BranchInfoBadge.tsx`: shows branch name as a monospace badge with a copy-to-clipboard icon. Test: clicking copy calls `navigator.clipboard.writeText`.
+- [ ] **15.G.9** — `TaskProgressBar.tsx`: thin progress bar + `N / M` label. Pure display component. Test: 3/5 renders 60% width bar.
+- [ ] **15.G.10** — `UserStoryList.tsx`: list of user story accordions — title, description, acceptance criteria (markdown). Test: renders all stories.
+
+#### 15.H — Task components
+- [ ] **15.H.1** — `TaskItem.tsx`: single task row — status toggle checkbox, name (InlineEdit), testing criteria popover icon, delete button. Calls `onStatusChange`, `onNameChange`, `onDelete`. Test: checking checkbox calls `onStatusChange('completed')`.
+- [ ] **15.H.2** — `TaskList.tsx`: wraps `SortableList` with `TaskItem`s; add-task inline input at bottom. Calls `onReorder`, `onAdd`. Test: drag calls `onReorder`.
+- [ ] **15.H.3** — `TaskFormDialog.tsx`: full create/edit modal — name, description, testing criteria (MarkdownEditor), status select, order index. Test: required field validation.
+- [ ] **15.H.4** — `TaskStatusToggle.tsx`: standalone icon-only toggle cycling through all four statuses with colour coding. Test: each click advances status; wraps back to `not_started` after `failed`.
+
+#### 15.I — Dependency graph components
+- [ ] **15.I.1** — `DependencyGraph.tsx`: React Flow canvas; receives computed `nodes` and `edges` from `useGraph`; renders `GraphNode` and `GraphEdge` custom types; includes `GraphControls`, `GraphLegend`, `GraphFilterBar`, `ClusterHighlight`, `CriticalPathHighlight` overlays. Calls `fitView` on mount. Test: renders without crashing when nodes/edges empty; snapshot test for small graph.
+- [ ] **15.I.2** — `GraphNode.tsx`: custom React Flow node — feature card mini-view inside the node: name, status badge, epic label, task progress bar; node border colour encodes coupling score (green=low, amber=medium, red=high). Test: high coupling score renders red border class.
+- [ ] **15.I.3** — `GraphEdge.tsx`: custom edge — animated dashed line for `blocks`, solid for `relates_to`; label in the middle of the edge. Test: `blocks` kind renders dashed line class.
+- [ ] **15.I.4** — `GraphLegend.tsx`: static legend panel — edge styles (blocks/relates_to), node border coupling colours, cluster fill colours. No interactivity. Test: renders all legend items.
+- [ ] **15.I.5** — `GraphControls.tsx`: Fit View, Zoom In, Zoom Out buttons + "Export PNG" (uses React Flow `getNodes`/`toPng`). Test: Export PNG button calls `toPng`.
+- [ ] **15.I.6** — `GraphFilterBar.tsx`: multi-select filters for epic, status, scope; calls `onFilterChange(filters)`; updates which nodes are visible (hidden via `hidden: true` on React Flow node). Test: selecting epic filter calls `onFilterChange` with epic ID.
+- [ ] **15.I.7** — `ClusterHighlight.tsx`: draws translucent coloured hull polygons behind node clusters using React Flow `Background` layer. Receives cluster membership from `useGraph`. Test: one polygon rendered per cluster.
+- [ ] **15.I.8** — `CriticalPathHighlight.tsx`: highlights edges on the longest topological chain with a thicker gold stroke using React Flow edge animation. Test: edges in critical path list receive the highlight class.
+
+#### 15.J — Backlog components
+- [ ] **15.J.1** — `BacklogItemCard.tsx`: card with title, type badge, priority badge, status badge, source label, optional feature link. Test: renders all provided fields.
+- [ ] **15.J.2** — `BacklogList.tsx`: filterable list (status, type, priority) of `BacklogItemCard`s; "Add Item" button. Test: filter by type hides non-matching cards.
+- [ ] **15.J.3** — `BacklogFormDialog.tsx`: create/edit modal — title, description, type, priority, status, source, feature link (optional select). Test: required field validation.
+- [ ] **15.J.4** — `BacklogStatusSelect.tsx`: status select for backlog items. Test: all status options present.
+- [ ] **15.J.5** — `BacklogPromoteDialog.tsx`: confirm modal that calls `POST /backlog/:id/promote`; on success navigates to the new feature. Test: calls `onPromote` and shows success toast.
+
+#### 15.K — Pages
+- [ ] **15.K.1** — `ProjectsPage.tsx` (`/projects`): header + "New Project" button + grid of `ProjectCard`. Uses `useQuery` for projects list. Empty state when no projects. Test: renders project cards; empty state renders when list is empty.
+- [ ] **15.K.2** — `ProjectPage.tsx` (`/projects/:id`): `TopBar` + tabs (Roadmap, Goals, Tech Stack, Decisions, Backlog, Documents). Roadmap tab renders epics → `EpicSection` with `FeatureCard` children. Mounts `useWebSocket` for project. Test: roadmap tab active by default; switching tabs renders correct content.
+- [ ] **15.K.3** — `FeaturePage.tsx` (`/projects/:id/features/:featureId`): `FeatureDetail` + `TaskList` + `UserStoryList` in a two-column layout. Test: renders feature name; task list visible.
+- [ ] **15.K.4** — `GraphPage.tsx` (`/projects/:id/graph`): full-height `DependencyGraph` + `GraphFilterBar` above. Uses `useGraph`. `TopBar` shows "Topological Order" and "Independent Sets" side panels that can be toggled. Test: graph renders; filter panel opens on button click.
+- [ ] **15.K.5** — `BacklogPage.tsx` (`/projects/:id/backlog`): `BacklogList` full width; promote action navigates to the new feature. Test: backlog items render.
+- [ ] **15.K.6** — `DocumentsPage.tsx` (`/projects/:id/documents`): list of document cards filtered by type; clicking opens a full-screen markdown viewer/editor dialog. Test: type filter reduces visible documents.
+- [ ] **15.K.7** — `NotFoundPage.tsx`: simple 404 message with a "Back to Projects" link. Test: renders the link.
+
+#### 15.L — End-to-end tests (Playwright)
+- [ ] **15.L.1** — `playwright.config.ts`: targets `http://localhost:8080`; uses Docker Compose stack as the test environment (`webServer` config via `docker compose up`).
+- [ ] **15.L.2** — `projects.spec.ts`: create a project via the UI form, verify it appears in the list, edit the name, delete the project.
+- [ ] **15.L.3** — `features.spec.ts`: navigate to a project, create an epic, create a feature inside it, mark feature in-progress, verify status badge updates.
+- [ ] **15.L.4** — `tasks.spec.ts`: open a feature, add a task, check the checkbox to complete it, verify progress bar updates in the parent feature card.
+- [ ] **15.L.5** — `graph.spec.ts`: navigate to graph view, verify nodes appear for existing features, apply epic filter and verify non-matching nodes are hidden.
+- [ ] **15.L.6** — `realtime.spec.ts`: open the UI in one Playwright page; in a second context send a `PATCH /tasks/:id/status` REST call directly; verify the first page updates the task status without a page reload (WebSocket push + query invalidation).
+
+#### 15.M — Go static file serving & build integration
+- [ ] **15.M.1** — `internal/api/router.go`: add SPA static file handler — when `cfg.WebDistDir != ""`, serve all unmatched routes from `os.DirFS(cfg.WebDistDir)` with `index.html` fallback.
+- [ ] **15.M.2** — `internal/config/config.go`: add `WebDistDir string \`env:"WEB_DIST_DIR"\`` field.
+- [ ] **15.M.3** — `Dockerfile`: add frontend build stage before the Go build stage; copy `web/dist/` to `/app/web/dist/` in the runtime image.
+- [ ] **15.M.4** — `Makefile`: `web-install`, `web-dev`, `web-build`, `web-test` (Vitest), `web-test-e2e` (Playwright); update `docker-build` to include frontend build step.
+- [ ] **15.M.5** — Update `README.md`: document the frontend stack, how to run the dev server, how to run component tests and e2e tests, how the production image serves the UI.
 
 ---
 
@@ -862,3 +1163,14 @@ Incremental improvements surfaced by agent-in-the-loop testing. Each item reduce
 - Handler changes covered by `httptest` tests
 - No unexported function longer than ~50 lines
 - Context passed to all DB/service calls
+
+### Frontend Definition of Done (per component/hook)
+
+- Each component lives in its own `.tsx` file
+- Each component has a co-located `.test.tsx` covering: renders without crash, all interactive callbacks fire, all enum-driven prop variants render correctly
+- No component exceeds ~150 lines; split into sub-components if needed
+- No inline styles — all styling via Tailwind classes and `cn()`
+- Works correctly in both light and dark mode (verified visually in Storybook or manually)
+- Accessible: interactive elements have accessible labels; keyboard-navigable
+- Vitest passes with no skipped tests
+- Playwright e2e golden path covered for any new page or user flow

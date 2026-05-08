@@ -482,6 +482,50 @@ All responses use a consistent envelope:
 { "data": null, "error": { "code": "NOT_FOUND", "message": "..." } }
 ```
 
+## Real-time WebSocket
+
+The server exposes a single WebSocket endpoint that pushes live mutation events to connected clients. The frontend (Phase 15) uses this to avoid polling.
+
+### Endpoint
+
+```
+GET /api/v1/ws?project_id=<uuid>
+```
+
+Upgrade the connection to WebSocket once per active project view. The server sends JSON messages whenever a row in `projects`, `epics`, `features`, `tasks`, or `backlog_items` is inserted, updated, or deleted in that project.
+
+### Message format
+
+```json
+{ "event": "tasks.update", "id": "<uuid>", "project_id": "<uuid>" }
+```
+
+`event` is `<table>.<action>` where action is one of `insert`, `update`, `delete`. The payload is intentionally minimal — the client re-fetches the full resource on receipt rather than trusting stale embedded data.
+
+### How it works
+
+1. Postgres triggers call `pg_notify('tracker_events', <json>)` on every mutation.
+2. A dedicated `pgx.Conn` (not from the pool) runs `LISTEN tracker_events` and forwards notifications to an in-memory `Hub`.
+3. The Hub fans out each event only to WebSocket connections subscribed to the matching `project_id`.
+4. Slow clients are dropped (non-blocking send) so one lagging browser can't stall the hub.
+
+### Quick test
+
+```bash
+# requires wscat: npm i -g wscat
+wscat --connect "ws://localhost:8080/api/v1/ws?project_id=<uuid>"
+```
+
+Or with `websocat`:
+
+```bash
+websocat "ws://localhost:8080/api/v1/ws?project_id=<uuid>"
+```
+
+Then make any REST mutation to that project and watch events arrive.
+
+---
+
 ## Importing an Existing Plan
 
 There is no parser-based import endpoint. Instead, give Claude (or another agent) access to this MCP server and include this in your system prompt:

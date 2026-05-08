@@ -275,9 +275,21 @@ func titleCase(s string) string {
 	return strings.Join(words, " ")
 }
 
+func writeTaskLine(b *strings.Builder, t *domain.Task) {
+	icon := statusEmoji(string(t.Status))
+	if !t.UpdatedAt.IsZero() {
+		fmt.Fprintf(b, "- %s %s — *Updated: %s*\n", icon, t.Name, t.UpdatedAt.Format("2006-01-02"))
+	} else {
+		fmt.Fprintf(b, "- %s %s\n", icon, t.Name)
+	}
+}
+
 func writeFeature(b *strings.Builder, f *domain.Feature, stories []*domain.UserStory, tasks []*domain.Task) {
 	statusIcon := statusEmoji(string(f.Status))
 	fmt.Fprintf(b, "#### %s %s `%s`\n\n", statusIcon, f.Name, f.Type)
+	if !f.CreatedAt.IsZero() {
+		fmt.Fprintf(b, "*Created: %s*\n\n", f.CreatedAt.Format("2006-01-02"))
+	}
 	if f.Description != "" {
 		fmt.Fprintf(b, "%s\n\n", f.Description)
 	}
@@ -329,8 +341,7 @@ func writeFeature(b *strings.Builder, f *domain.Feature, stories []*domain.UserS
 			storyTasks := tasksByStory[s.ID]
 			if len(storyTasks) > 0 {
 				for _, t := range storyTasks {
-					icon := statusEmoji(string(t.Status))
-					fmt.Fprintf(b, "- %s %s\n", icon, t.Name)
+					writeTaskLine(b, t)
 				}
 				b.WriteString("\n")
 			}
@@ -339,16 +350,14 @@ func writeFeature(b *strings.Builder, f *domain.Feature, stories []*domain.UserS
 		if len(unlinkedTasks) > 0 {
 			b.WriteString("**Other Tasks**\n\n")
 			for _, t := range unlinkedTasks {
-				icon := statusEmoji(string(t.Status))
-				fmt.Fprintf(b, "- %s %s\n", icon, t.Name)
+				writeTaskLine(b, t)
 			}
 			b.WriteString("\n")
 		}
 	} else if len(tasks) > 0 {
 		b.WriteString("**Tasks**\n\n")
 		for _, t := range tasks {
-			icon := statusEmoji(string(t.Status))
-			fmt.Fprintf(b, "- %s %s\n", icon, t.Name)
+			writeTaskLine(b, t)
 		}
 		b.WriteString("\n")
 	}

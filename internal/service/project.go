@@ -21,6 +21,13 @@ func NewProjectService(repo repository.ProjectRepository) *ProjectService {
 }
 
 func (s *ProjectService) Create(ctx context.Context, input domain.CreateProjectInput) (*domain.Project, error) {
+	exists, err := s.repo.ExistsByName(ctx, input.Name)
+	if err != nil {
+		return nil, fmt.Errorf("service/project: Create: name check: %w", err)
+	}
+	if exists {
+		return nil, fmt.Errorf("service/project: Create: %w", ErrDuplicateProjectName)
+	}
 	p, err := s.repo.Create(ctx, input)
 	if err != nil {
 		return nil, fmt.Errorf("service/project: Create: %w", err)

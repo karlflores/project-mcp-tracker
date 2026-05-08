@@ -16,6 +16,8 @@ func mapServiceError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
 	case errors.Is(err, service.ErrInvalidStatus):
 		writeError(w, http.StatusUnprocessableEntity, "UNPROCESSABLE_ENTITY", err.Error())
+	case errors.Is(err, service.ErrDuplicateProjectName):
+		writeError(w, http.StatusConflict, "CONFLICT", err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "internal server error")
 	}

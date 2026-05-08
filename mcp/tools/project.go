@@ -621,6 +621,7 @@ func RegisterProjectTools(s *server.MCPServer, svcs Services) {
 			mcp.WithString("project_id", mcp.Required(), mcp.Description("Project UUID")),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Epic name")),
 			mcp.WithString("description", mcp.Description("Epic description")),
+			mcp.WithString("status", mcp.Description("Epic status (not_started|in_progress|completed|failed)")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			projectID, err := getUUID(req, "project_id")
@@ -630,6 +631,10 @@ func RegisterProjectTools(s *server.MCPServer, svcs Services) {
 			in := domain.CreateEpicInput{
 				Name:        getString(req, "name"),
 				Description: getString(req, "description"),
+			}
+			if s := getString(req, "status"); s != "" {
+				status := domain.EpicStatus(s)
+				in.Status = &status
 			}
 			e, err := svcs.Epic.Create(ctx, projectID, in)
 			if err != nil {
@@ -680,10 +685,11 @@ func RegisterProjectTools(s *server.MCPServer, svcs Services) {
 	// update_epic
 	s.AddTool(
 		mcp.NewTool("update_epic",
-			mcp.WithDescription("Update an epic's name and description"),
+			mcp.WithDescription("Update an epic's name, description, and optionally status"),
 			mcp.WithString("epic_id", mcp.Required(), mcp.Description("Epic UUID")),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Epic name")),
 			mcp.WithString("description", mcp.Description("Epic description")),
+			mcp.WithString("status", mcp.Description("Epic status (not_started|in_progress|completed|failed)")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			id, err := getUUID(req, "epic_id")
@@ -694,9 +700,34 @@ func RegisterProjectTools(s *server.MCPServer, svcs Services) {
 				Name:        getString(req, "name"),
 				Description: getString(req, "description"),
 			}
+			if s := getString(req, "status"); s != "" {
+				status := domain.EpicStatus(s)
+				in.Status = &status
+			}
 			e, err := svcs.Epic.Update(ctx, id, in)
 			if err != nil {
 				return nil, fmt.Errorf("tool/update_epic: %w", err)
+			}
+			return resultJSON(e)
+		},
+	)
+
+	// update_epic_status
+	s.AddTool(
+		mcp.NewTool("update_epic_status",
+			mcp.WithDescription("Update the status of an epic"),
+			mcp.WithString("epic_id", mcp.Required(), mcp.Description("Epic UUID")),
+			mcp.WithString("status", mcp.Required(), mcp.Description("New status (not_started|in_progress|completed|failed)")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			id, err := getUUID(req, "epic_id")
+			if err != nil {
+				return nil, fmt.Errorf("tool/update_epic_status: %w", err)
+			}
+			status := domain.EpicStatus(getString(req, "status"))
+			e, err := svcs.Epic.UpdateStatus(ctx, id, status)
+			if err != nil {
+				return nil, fmt.Errorf("tool/update_epic_status: %w", err)
 			}
 			return resultJSON(e)
 		},

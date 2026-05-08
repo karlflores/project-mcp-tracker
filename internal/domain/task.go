@@ -25,15 +25,16 @@ func (s TaskStatus) Valid() bool {
 }
 
 type Task struct {
-	ID            uuid.UUID  `json:"id"`
-	FeatureID     uuid.UUID  `json:"feature_id"`
-	UserStoryID   *uuid.UUID `json:"user_story_id"`
-	Name          string     `json:"name"`
-	Description   string     `json:"description"`
-	Status        TaskStatus `json:"status"`
-	OrderIndex    int        `json:"order_index"`
-	CreatedAt     time.Time  `json:"created_at"`
-	UpdatedAt     time.Time  `json:"updated_at"`
+	ID              uuid.UUID  `json:"id"`
+	FeatureID       uuid.UUID  `json:"feature_id"`
+	UserStoryID     *uuid.UUID `json:"user_story_id"`
+	Name            string     `json:"name"`
+	Description     string     `json:"description"`
+	TestingCriteria string     `json:"testing_criteria"`
+	Status          TaskStatus `json:"status"`
+	OrderIndex      int        `json:"order_index"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 }
 
 // TaskSearchResult is returned by cross-project task search and includes the
@@ -45,14 +46,16 @@ type TaskSearchResult struct {
 }
 
 type CreateTaskInput struct {
-	UserStoryID *uuid.UUID `json:"user_story_id"`
-	Name        string     `json:"name"         validate:"required"`
-	Description string     `json:"description"`
-	OrderIndex  *int       `json:"order_index"`
+	UserStoryID     *uuid.UUID `json:"user_story_id"`
+	Name            string     `json:"name"             validate:"required"`
+	Description     string     `json:"description"`
+	TestingCriteria string     `json:"testing_criteria"`
+	OrderIndex      *int       `json:"order_index"`
 }
 
 type UpdateTaskInput struct {
-	UserStoryID *uuid.UUID `json:"user_story_id"`
-	Name        string     `json:"name"         validate:"required"`
-	Description string     `json:"description"`
+	UserStoryID     *uuid.UUID `json:"user_story_id"`
+	Name            string     `json:"name"             validate:"required"`
+	Description     string     `json:"description"`
+	TestingCriteria string     `json:"testing_criteria"`
 }

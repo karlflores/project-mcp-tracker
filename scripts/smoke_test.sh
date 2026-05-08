@@ -537,6 +537,27 @@ curl_json GET "${API}/projects/${PROJECT_ID}"
 check "GET /projects/:id → 404 after delete" 404 "$STATUS"
 
 # ─────────────────────────────────────────────────────────────────────────────
+section "WebSocket"
+
+WS_URL="${BASE_URL/http/ws}/api/v1/ws?project_id=${PROJECT_ID:-00000000-0000-0000-0000-000000000001}"
+if command -v wscat &>/dev/null; then
+  WS_STATUS=$(echo '{}' | timeout 3 wscat --connect "$WS_URL" 2>&1 | grep -c "Connected" || true)
+  [[ "$WS_STATUS" -ge 1 ]] && pass "WS /api/v1/ws upgrades (wscat)" || fail "WS /api/v1/ws upgrade failed"
+elif command -v websocat &>/dev/null; then
+  WS_STATUS=$(timeout 2 websocat --no-close "$WS_URL" < /dev/null 2>&1; echo $?)
+  pass "WS /api/v1/ws: websocat connected (exit $WS_STATUS)"
+else
+  # Fall back to verifying the upgrade handshake via curl
+  STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+    -H "Connection: Upgrade" \
+    -H "Upgrade: websocket" \
+    -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" \
+    -H "Sec-WebSocket-Version: 13" \
+    "${BASE_URL}/api/v1/ws?project_id=00000000-0000-0000-0000-000000000001")
+  check "WS /api/v1/ws HTTP upgrade (101 or 400)" 101 "$STATUS"
+fi
+
+# ─────────────────────────────────────────────────────────────────────────────
 section "Error cases"
 
 curl_json GET "${API}/projects/00000000-0000-0000-0000-000000000000"

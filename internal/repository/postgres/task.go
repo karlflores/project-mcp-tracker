@@ -22,7 +22,7 @@ func NewTaskRepo(pool *pgxpool.Pool) *TaskRepo {
 	return &TaskRepo{pool: pool}
 }
 
-const taskColumns = `id, feature_id, user_story_id, name, description, status, order_index, created_at, updated_at`
+const taskColumns = `id, feature_id, user_story_id, name, description, testing_criteria, status, order_index, created_at, updated_at`
 
 func scanTask(row pgx.Row) (*domain.Task, error) {
 	var t domain.Task
@@ -32,6 +32,7 @@ func scanTask(row pgx.Row) (*domain.Task, error) {
 		&t.UserStoryID,
 		&t.Name,
 		&t.Description,
+		&t.TestingCriteria,
 		&t.Status,
 		&t.OrderIndex,
 		&t.CreatedAt,
@@ -70,10 +71,10 @@ func (r *TaskRepo) Create(ctx context.Context, featureID uuid.UUID, input domain
 	}
 
 	const q = `
-		INSERT INTO tasks (feature_id, user_story_id, name, description, status, order_index)
-		VALUES ($1, $2, $3, $4, 'not_started', $5)
+		INSERT INTO tasks (feature_id, user_story_id, name, description, testing_criteria, status, order_index)
+		VALUES ($1, $2, $3, $4, $5, 'not_started', $6)
 		RETURNING ` + taskColumns
-	row := tx.QueryRow(ctx, q, featureID, input.UserStoryID, input.Name, input.Description, orderIndex)
+	row := tx.QueryRow(ctx, q, featureID, input.UserStoryID, input.Name, input.Description, input.TestingCriteria, orderIndex)
 	t, err := scanTask(row)
 	if err != nil {
 		return nil, fmt.Errorf("postgres/task: Create: %w", err)
@@ -106,7 +107,10 @@ func (r *TaskRepo) ListByFeature(ctx context.Context, featureID uuid.UUID) ([]*d
 	var tasks []*domain.Task
 	for rows.Next() {
 		var t domain.Task
-		if err := rows.Scan(&t.ID, &t.FeatureID, &t.UserStoryID, &t.Name, &t.Description, &t.Status, &t.OrderIndex, &t.CreatedAt, &t.UpdatedAt); err != nil {
+		if err := rows.Scan(
+			&t.ID, &t.FeatureID, &t.UserStoryID, &t.Name, &t.Description,
+			&t.TestingCriteria, &t.Status, &t.OrderIndex, &t.CreatedAt, &t.UpdatedAt,
+		); err != nil {
 			return nil, fmt.Errorf("postgres/task: ListByFeature: scan: %w", err)
 		}
 		tasks = append(tasks, &t)
@@ -119,10 +123,10 @@ func (r *TaskRepo) ListByFeature(ctx context.Context, featureID uuid.UUID) ([]*d
 
 func (r *TaskRepo) Update(ctx context.Context, id uuid.UUID, input domain.UpdateTaskInput) (*domain.Task, error) {
 	const q = `
-		UPDATE tasks SET user_story_id = $2, name = $3, description = $4, updated_at = NOW()
+		UPDATE tasks SET user_story_id = $2, name = $3, description = $4, testing_criteria = $5, updated_at = NOW()
 		WHERE id = $1
 		RETURNING ` + taskColumns
-	row := r.pool.QueryRow(ctx, q, id, input.UserStoryID, input.Name, input.Description)
+	row := r.pool.QueryRow(ctx, q, id, input.UserStoryID, input.Name, input.Description, input.TestingCriteria)
 	t, err := scanTask(row)
 	if err != nil {
 		return nil, fmt.Errorf("postgres/task: Update: %w", err)
@@ -172,6 +176,34 @@ func (r *TaskRepo) UpdateStatus(ctx context.Context, id uuid.UUID, status domain
 		return nil, fmt.Errorf("postgres/task: UpdateStatus: %w", err)
 	}
 	return t, nil
+}
+
+func (r *TaskRepo) BulkUpdateStatus(ctx context.Context, ids []uuid.UUID, status domain.TaskStatus) ([]*domain.Task, error) {
+	const q = `
+		UPDATE tasks SET status = $1, updated_at = NOW()
+		WHERE id = ANY($2)
+		RETURNING ` + taskColumns
+	rows, err := r.pool.Query(ctx, q, status, ids)
+	if err != nil {
+		return nil, fmt.Errorf("postgres/task: BulkUpdateStatus: %w", err)
+	}
+	defer rows.Close()
+
+	var tasks []*domain.Task
+	for rows.Next() {
+		var t domain.Task
+		if err := rows.Scan(
+			&t.ID, &t.FeatureID, &t.UserStoryID, &t.Name, &t.Description,
+			&t.TestingCriteria, &t.Status, &t.OrderIndex, &t.CreatedAt, &t.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("postgres/task: BulkUpdateStatus: scan: %w", err)
+		}
+		tasks = append(tasks, &t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("postgres/task: BulkUpdateStatus: rows: %w", err)
+	}
+	return tasks, nil
 }
 
 func (r *TaskRepo) Move(ctx context.Context, id uuid.UUID, featureID uuid.UUID, targetIndex int) error {
@@ -239,7 +271,7 @@ func (r *TaskRepo) Move(ctx context.Context, id uuid.UUID, featureID uuid.UUID, 
 
 func (r *TaskRepo) Search(ctx context.Context, projectID *uuid.UUID, query string, limit, offset int) ([]*domain.TaskSearchResult, error) {
 	const q = `
-		SELECT t.id, t.feature_id, t.user_story_id, t.name, t.description, t.status,
+		SELECT t.id, t.feature_id, t.user_story_id, t.name, t.description, t.testing_criteria, t.status,
 		       t.order_index, t.created_at, t.updated_at,
 		       f.project_id, f.name AS feature_name
 		FROM tasks t
@@ -258,7 +290,7 @@ func (r *TaskRepo) Search(ctx context.Context, projectID *uuid.UUID, query strin
 	for rows.Next() {
 		var r domain.TaskSearchResult
 		if err := rows.Scan(
-			&r.ID, &r.FeatureID, &r.UserStoryID, &r.Name, &r.Description, &r.Status,
+			&r.ID, &r.FeatureID, &r.UserStoryID, &r.Name, &r.Description, &r.TestingCriteria, &r.Status,
 			&r.OrderIndex, &r.CreatedAt, &r.UpdatedAt,
 			&r.ProjectID, &r.FeatureName,
 		); err != nil {

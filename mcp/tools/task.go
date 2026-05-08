@@ -20,6 +20,7 @@ func RegisterTaskTools(s *server.MCPServer, svcs Services) {
 			mcp.WithString("feature_id", mcp.Required(), mcp.Description("Feature UUID")),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Task name")),
 			mcp.WithString("description", mcp.Description("Task description")),
+			mcp.WithString("testing_criteria", mcp.Description("Testing criteria for this task")),
 			mcp.WithString("user_story_id", mcp.Description("Optional user story UUID to link")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -32,9 +33,10 @@ func RegisterTaskTools(s *server.MCPServer, svcs Services) {
 				return nil, fmt.Errorf("tool/create_task: %w", err)
 			}
 			in := domain.CreateTaskInput{
-				UserStoryID: userStoryID,
-				Name:        getString(req, "name"),
-				Description: getString(req, "description"),
+				UserStoryID:     userStoryID,
+				Name:            getString(req, "name"),
+				Description:     getString(req, "description"),
+				TestingCriteria: getString(req, "testing_criteria"),
 			}
 			t, err := svcs.Task.Create(ctx, featureID, in)
 			if err != nil {
@@ -51,6 +53,7 @@ func RegisterTaskTools(s *server.MCPServer, svcs Services) {
 			mcp.WithString("task_id", mcp.Required(), mcp.Description("Task UUID")),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Task name")),
 			mcp.WithString("description", mcp.Description("Task description")),
+			mcp.WithString("testing_criteria", mcp.Description("Testing criteria for this task")),
 			mcp.WithString("user_story_id", mcp.Description("Optional user story UUID")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -63,9 +66,10 @@ func RegisterTaskTools(s *server.MCPServer, svcs Services) {
 				return nil, fmt.Errorf("tool/update_task: %w", err)
 			}
 			in := domain.UpdateTaskInput{
-				UserStoryID: userStoryID,
-				Name:        getString(req, "name"),
-				Description: getString(req, "description"),
+				UserStoryID:     userStoryID,
+				Name:            getString(req, "name"),
+				Description:     getString(req, "description"),
+				TestingCriteria: getString(req, "testing_criteria"),
 			}
 			t, err := svcs.Task.Update(ctx, id, in)
 			if err != nil {
@@ -190,6 +194,35 @@ func RegisterTaskTools(s *server.MCPServer, svcs Services) {
 				return nil, fmt.Errorf("tool/update_task_status: %w", err)
 			}
 			return resultJSON(task)
+		},
+	)
+
+	// bulk_update_task_status
+	s.AddTool(
+		mcp.NewTool("bulk_update_task_status",
+			mcp.WithDescription("Update the status of multiple tasks in one call"),
+			mcp.WithArray("ids",
+				mcp.Required(),
+				mcp.Description("List of task UUIDs to update"),
+				mcp.WithStringItems(),
+			),
+			mcp.WithString("status",
+				mcp.Required(),
+				mcp.Description("New status for all tasks (not_started|in_progress|completed|failed)"),
+			),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			rawIDs := getStringSlice(req, "ids")
+			ids, err := parseUUIDs(rawIDs)
+			if err != nil {
+				return nil, fmt.Errorf("tool/bulk_update_task_status: %w", err)
+			}
+			status := domain.TaskStatus(getString(req, "status"))
+			tasks, err := svcs.Task.BulkUpdateStatus(ctx, ids, status)
+			if err != nil {
+				return nil, fmt.Errorf("tool/bulk_update_task_status: %w", err)
+			}
+			return resultJSON(tasks)
 		},
 	)
 

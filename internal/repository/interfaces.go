@@ -16,6 +16,7 @@ type ProjectRepository interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 	UpdateStatus(ctx context.Context, id uuid.UUID, status domain.ProjectStatus) (*domain.Project, error)
 	UpdateWorkingBranch(ctx context.Context, id uuid.UUID, branch *string) (*domain.Project, error)
+	ExistsByName(ctx context.Context, name string) (bool, error)
 }
 
 type GoalRepository interface {
@@ -63,6 +64,7 @@ type EpicRepository interface {
 	ListByProject(ctx context.Context, projectID uuid.UUID) ([]*domain.Epic, error)
 	Update(ctx context.Context, id uuid.UUID, input domain.UpdateEpicInput) (*domain.Epic, error)
 	Delete(ctx context.Context, id uuid.UUID) error
+	UpdateStatus(ctx context.Context, id uuid.UUID, status domain.EpicStatus) (*domain.Epic, error)
 	Move(ctx context.Context, id uuid.UUID, targetIndex int) error
 	BulkReorder(ctx context.Context, projectID uuid.UUID, orderedIDs []uuid.UUID) error
 }
@@ -89,6 +91,7 @@ type TaskRepository interface {
 	Update(ctx context.Context, id uuid.UUID, input domain.UpdateTaskInput) (*domain.Task, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	UpdateStatus(ctx context.Context, id uuid.UUID, status domain.TaskStatus) (*domain.Task, error)
+	BulkUpdateStatus(ctx context.Context, ids []uuid.UUID, status domain.TaskStatus) ([]*domain.Task, error)
 	Move(ctx context.Context, id uuid.UUID, featureID uuid.UUID, targetIndex int) error
 	BulkReorder(ctx context.Context, featureID uuid.UUID, orderedIDs []uuid.UUID) error
 }

@@ -79,3 +79,14 @@ func (s *EpicService) BulkReorder(ctx context.Context, projectID uuid.UUID, orde
 	}
 	return nil
 }
+
+func (s *EpicService) UpdateStatus(ctx context.Context, id uuid.UUID, status domain.EpicStatus) (*domain.Epic, error) {
+	if !status.Valid() {
+		return nil, fmt.Errorf("service/epic: UpdateStatus: invalid status %q: %w", status, ErrInvalidStatus)
+	}
+	e, err := s.repo.UpdateStatus(ctx, id, status)
+	if err != nil {
+		return nil, fmt.Errorf("service/epic: UpdateStatus: %w", err)
+	}
+	return e, nil
+}

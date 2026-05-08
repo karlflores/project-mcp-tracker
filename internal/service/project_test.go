@@ -23,6 +23,7 @@ type mockProjectRepo struct {
 	deleteFn              func(ctx context.Context, id uuid.UUID) error
 	updateStatusFn        func(ctx context.Context, id uuid.UUID, status domain.ProjectStatus) (*domain.Project, error)
 	updateWorkingBranchFn func(ctx context.Context, id uuid.UUID, branch *string) (*domain.Project, error)
+	existsByNameFn        func(ctx context.Context, name string) (bool, error)
 }
 
 func (m *mockProjectRepo) Create(ctx context.Context, input domain.CreateProjectInput) (*domain.Project, error) {
@@ -46,6 +47,12 @@ func (m *mockProjectRepo) UpdateStatus(ctx context.Context, id uuid.UUID, status
 func (m *mockProjectRepo) UpdateWorkingBranch(ctx context.Context, id uuid.UUID, branch *string) (*domain.Project, error) {
 	return m.updateWorkingBranchFn(ctx, id, branch)
 }
+func (m *mockProjectRepo) ExistsByName(ctx context.Context, name string) (bool, error) {
+	if m.existsByNameFn != nil {
+		return m.existsByNameFn(ctx, name)
+	}
+	return false, nil
+}
 
 // --- tests ---
 
@@ -54,17 +61,25 @@ func TestProjectService_Create(t *testing.T) {
 	want := &domain.Project{ID: uuid.New(), Name: "test"}
 
 	tests := []struct {
-		name    string
-		repoErr error
-		wantErr bool
+		name        string
+		nameExists  bool
+		nameCheckErr error
+		repoErr     error
+		wantErr     bool
+		wantSentinel error
 	}{
-		{"happy path", nil, false},
-		{"repo error", errors.New("db error"), true},
+		{"happy path", false, nil, nil, false, nil},
+		{"duplicate name", true, nil, nil, true, service.ErrDuplicateProjectName},
+		{"name check error", false, errors.New("db error"), nil, true, nil},
+		{"create repo error", false, nil, errors.New("db error"), true, nil},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &mockProjectRepo{
+				existsByNameFn: func(_ context.Context, _ string) (bool, error) {
+					return tc.nameExists, tc.nameCheckErr
+				},
 				createFn: func(_ context.Context, _ domain.CreateProjectInput) (*domain.Project, error) {
 					if tc.repoErr != nil {
 						return nil, tc.repoErr
@@ -76,7 +91,9 @@ func TestProjectService_Create(t *testing.T) {
 			got, err := svc.Create(ctx, domain.CreateProjectInput{Name: "test"})
 			if tc.wantErr {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), "service/project: Create")
+				if tc.wantSentinel != nil {
+					assert.True(t, errors.Is(err, tc.wantSentinel))
+				}
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, want, got)

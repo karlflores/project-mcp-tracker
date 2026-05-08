@@ -66,6 +66,7 @@ func (r *testProjectRepo) UpdateWorkingBranch(ctx context.Context, id uuid.UUID,
 	}
 	return &domain.Project{ID: id, WorkingBranch: branch}, nil
 }
+func (r *testProjectRepo) ExistsByName(_ context.Context, _ string) (bool, error) { return false, nil }
 
 // --- noopProjectRepo ---
 
@@ -90,6 +91,7 @@ func (noopProjectRepo) UpdateStatus(_ context.Context, id uuid.UUID, _ domain.Pr
 func (noopProjectRepo) UpdateWorkingBranch(_ context.Context, id uuid.UUID, branch *string) (*domain.Project, error) {
 	return &domain.Project{ID: id, WorkingBranch: branch}, nil
 }
+func (noopProjectRepo) ExistsByName(_ context.Context, _ string) (bool, error) { return false, nil }
 
 // --- testGoalRepo ---
 
@@ -139,7 +141,10 @@ func (noopEpicRepo) ListByProject(_ context.Context, _ uuid.UUID) ([]*domain.Epi
 func (noopEpicRepo) Update(_ context.Context, id uuid.UUID, _ domain.UpdateEpicInput) (*domain.Epic, error) {
 	return &domain.Epic{ID: id}, nil
 }
-func (noopEpicRepo) Delete(_ context.Context, _ uuid.UUID) error                     { return nil }
+func (noopEpicRepo) Delete(_ context.Context, _ uuid.UUID) error { return nil }
+func (noopEpicRepo) UpdateStatus(_ context.Context, id uuid.UUID, status domain.EpicStatus) (*domain.Epic, error) {
+	return &domain.Epic{ID: id, Status: status}, nil
+}
 func (noopEpicRepo) Move(_ context.Context, _ uuid.UUID, _ int) error                { return nil }
 func (noopEpicRepo) BulkReorder(_ context.Context, _ uuid.UUID, _ []uuid.UUID) error { return nil }
 
@@ -194,6 +199,9 @@ func (noopTaskRepo) Update(_ context.Context, id uuid.UUID, _ domain.UpdateTaskI
 func (noopTaskRepo) Delete(_ context.Context, _ uuid.UUID) error { return nil }
 func (noopTaskRepo) UpdateStatus(_ context.Context, id uuid.UUID, status domain.TaskStatus) (*domain.Task, error) {
 	return &domain.Task{ID: id, Status: status}, nil
+}
+func (noopTaskRepo) BulkUpdateStatus(_ context.Context, _ []uuid.UUID, status domain.TaskStatus) ([]*domain.Task, error) {
+	return nil, nil
 }
 func (noopTaskRepo) Move(_ context.Context, _ uuid.UUID, _ uuid.UUID, _ int) error   { return nil }
 func (noopTaskRepo) BulkReorder(_ context.Context, _ uuid.UUID, _ []uuid.UUID) error { return nil }

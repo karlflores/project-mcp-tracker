@@ -178,3 +178,12 @@ func (r *ProjectRepo) UpdateWorkingBranch(ctx context.Context, id uuid.UUID, bra
 	}
 	return p, nil
 }
+
+func (r *ProjectRepo) ExistsByName(ctx context.Context, name string) (bool, error) {
+	var exists bool
+	const q = `SELECT EXISTS(SELECT 1 FROM projects WHERE name = $1)`
+	if err := r.pool.QueryRow(ctx, q, name).Scan(&exists); err != nil {
+		return false, fmt.Errorf("postgres/project: ExistsByName: %w", err)
+	}
+	return exists, nil
+}

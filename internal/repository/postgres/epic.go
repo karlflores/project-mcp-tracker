@@ -22,7 +22,7 @@ func NewEpicRepo(pool *pgxpool.Pool) *EpicRepo {
 	return &EpicRepo{pool: pool}
 }
 
-const epicColumns = `id, project_id, name, description, order_index, created_at, updated_at`
+const epicColumns = `id, project_id, name, description, status, order_index, created_at, updated_at`
 
 func scanEpic(row pgx.Row) (*domain.Epic, error) {
 	var e domain.Epic
@@ -31,6 +31,7 @@ func scanEpic(row pgx.Row) (*domain.Epic, error) {
 		&e.ProjectID,
 		&e.Name,
 		&e.Description,
+		&e.Status,
 		&e.OrderIndex,
 		&e.CreatedAt,
 		&e.UpdatedAt,
@@ -67,11 +68,16 @@ func (r *EpicRepo) Create(ctx context.Context, projectID uuid.UUID, input domain
 		}
 	}
 
+	status := domain.EpicStatusNotStarted
+	if input.Status != nil {
+		status = *input.Status
+	}
+
 	const q = `
-		INSERT INTO epics (project_id, name, description, order_index)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO epics (project_id, name, description, status, order_index)
+		VALUES ($1, $2, $3, $4, $5)
 		RETURNING ` + epicColumns
-	row := tx.QueryRow(ctx, q, projectID, input.Name, input.Description, orderIndex)
+	row := tx.QueryRow(ctx, q, projectID, input.Name, input.Description, status, orderIndex)
 	e, err := scanEpic(row)
 	if err != nil {
 		return nil, fmt.Errorf("postgres/epic: Create: %w", err)
@@ -104,7 +110,9 @@ func (r *EpicRepo) ListByProject(ctx context.Context, projectID uuid.UUID) ([]*d
 	var epics []*domain.Epic
 	for rows.Next() {
 		var e domain.Epic
-		if err := rows.Scan(&e.ID, &e.ProjectID, &e.Name, &e.Description, &e.OrderIndex, &e.CreatedAt, &e.UpdatedAt); err != nil {
+		if err := rows.Scan(
+			&e.ID, &e.ProjectID, &e.Name, &e.Description, &e.Status, &e.OrderIndex, &e.CreatedAt, &e.UpdatedAt,
+		); err != nil {
 			return nil, fmt.Errorf("postgres/epic: ListByProject: scan: %w", err)
 		}
 		epics = append(epics, &e)
@@ -117,10 +125,10 @@ func (r *EpicRepo) ListByProject(ctx context.Context, projectID uuid.UUID) ([]*d
 
 func (r *EpicRepo) Update(ctx context.Context, id uuid.UUID, input domain.UpdateEpicInput) (*domain.Epic, error) {
 	const q = `
-		UPDATE epics SET name = $2, description = $3, updated_at = NOW()
+		UPDATE epics SET name = $2, description = $3, status = COALESCE($4, status), updated_at = NOW()
 		WHERE id = $1
 		RETURNING ` + epicColumns
-	row := r.pool.QueryRow(ctx, q, id, input.Name, input.Description)
+	row := r.pool.QueryRow(ctx, q, id, input.Name, input.Description, input.Status)
 	e, err := scanEpic(row)
 	if err != nil {
 		return nil, fmt.Errorf("postgres/epic: Update: %w", err)
@@ -160,6 +168,16 @@ func (r *EpicRepo) Delete(ctx context.Context, id uuid.UUID) error {
 		return fmt.Errorf("postgres/epic: Delete: commit: %w", err)
 	}
 	return nil
+}
+
+func (r *EpicRepo) UpdateStatus(ctx context.Context, id uuid.UUID, status domain.EpicStatus) (*domain.Epic, error) {
+	const q = `UPDATE epics SET status = $2, updated_at = NOW() WHERE id = $1 RETURNING ` + epicColumns
+	row := r.pool.QueryRow(ctx, q, id, status)
+	e, err := scanEpic(row)
+	if err != nil {
+		return nil, fmt.Errorf("postgres/epic: UpdateStatus: %w", err)
+	}
+	return e, nil
 }
 
 func (r *EpicRepo) Move(ctx context.Context, id uuid.UUID, targetIndex int) error {

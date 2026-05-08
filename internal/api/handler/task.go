@@ -19,6 +19,7 @@ type taskService interface {
 	Update(ctx context.Context, id uuid.UUID, input domain.UpdateTaskInput) (*domain.Task, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	UpdateStatus(ctx context.Context, id uuid.UUID, status domain.TaskStatus) (*domain.Task, error)
+	BulkUpdateStatus(ctx context.Context, ids []uuid.UUID, status domain.TaskStatus) ([]*domain.Task, error)
 	Move(ctx context.Context, id uuid.UUID, featureID uuid.UUID, targetIndex int) error
 	BulkReorder(ctx context.Context, featureID uuid.UUID, orderedIDs []uuid.UUID) error
 }
@@ -42,6 +43,7 @@ func (h *taskHandler) NestedRoutes() func(r chi.Router) {
 func (h *taskHandler) StandaloneRoutes() func(r chi.Router) {
 	return func(r chi.Router) {
 		r.Get("/search", h.handleSearch)
+		r.Patch("/status", h.handleBulkUpdateStatus)
 		r.Get("/{id}", h.handleGet)
 		r.Put("/{id}", h.handleUpdate)
 		r.Delete("/{id}", h.handleDelete)
@@ -205,6 +207,29 @@ func (h *taskHandler) handleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, results)
+}
+
+func (h *taskHandler) handleBulkUpdateStatus(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		IDs    []uuid.UUID       `json:"ids"    validate:"required"`
+		Status domain.TaskStatus `json:"status" validate:"required"`
+	}
+	if err := bindJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "BAD_REQUEST", fmt.Sprintf("handler/task: handleBulkUpdateStatus: decode: %v", err))
+		return
+	}
+	if !validateStruct(w, &body) {
+		return
+	}
+	tasks, err := h.svc.BulkUpdateStatus(r.Context(), body.IDs, body.Status)
+	if err != nil {
+		mapServiceError(w, fmt.Errorf("handler/task: handleBulkUpdateStatus: %w", err))
+		return
+	}
+	if tasks == nil {
+		tasks = []*domain.Task{}
+	}
+	writeOK(w, tasks)
 }
 
 func (h *taskHandler) handleBulkReorder(w http.ResponseWriter, r *http.Request) {
